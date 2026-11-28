@@ -9,6 +9,7 @@ import HelpPage from './pages/HelpPage'
 import LoginPage from './pages/LoginPage'
 import OperatorDashboardPage from './pages/OperatorDashboardPage'
 import OperatorPredareReturPage from './pages/OperatorPredareReturPage'
+import OperatorStocuriPage from './pages/OperatorStocuriPage'
 import { obtineUtilizatorCurent } from './data/utilizatoriDemo'
 import './styles/theme.css'
 
@@ -82,6 +83,18 @@ export default function App() {
             element={
               utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin') ? (
                 <OperatorPredareReturPage utilizatorCurent={utilizatorCurent} />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+
+          {/* Pagina Operator Gestiune Stocuri & Serii (Protejată: doar rol operator sau admin) */}
+          <Route
+            path="/operator/stocuri"
+            element={
+              utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin') ? (
+                <OperatorStocuriPage utilizatorCurent={utilizatorCurent} />
               ) : (
                 <Navigate to="/login" replace />
               )

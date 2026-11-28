@@ -305,12 +305,12 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
             <span>Predare & Retur Ghișeu</span>
           </button>
           <button
-            style={styles.subnavTabDisabled}
-            disabled
-            title="Va fi activat în Pasul 3.1c"
+            onClick={() => navigate('/operator/stocuri')}
+            style={styles.subnavTab}
+            title="Navighează la Pagina 3: Gestiune Stocuri & Serii"
           >
             <span style={styles.tabStepNumber}>3</span>
-            <span>Gestiune Stocuri & Serii (În curând)</span>
+            <span>Gestiune Stocuri & Serii</span>
           </button>
         </div>
       </div>
