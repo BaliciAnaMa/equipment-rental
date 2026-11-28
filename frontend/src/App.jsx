@@ -8,6 +8,7 @@ import MyBookingsPage from './pages/MyBookingsPage'
 import HelpPage from './pages/HelpPage'
 import LoginPage from './pages/LoginPage'
 import OperatorDashboardPage from './pages/OperatorDashboardPage'
+import OperatorPredareReturPage from './pages/OperatorPredareReturPage'
 import { obtineUtilizatorCurent } from './data/utilizatoriDemo'
 import './styles/theme.css'
 
@@ -69,6 +70,18 @@ export default function App() {
             element={
               utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin') ? (
                 <OperatorDashboardPage utilizatorCurent={utilizatorCurent} />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+
+          {/* Pagina Operator Predare & Retur la Ghișeu (Protejată: doar rol operator sau admin) */}
+          <Route
+            path="/operator/predare-retur"
+            element={
+              utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin') ? (
+                <OperatorPredareReturPage utilizatorCurent={utilizatorCurent} />
               ) : (
                 <Navigate to="/login" replace />
               )

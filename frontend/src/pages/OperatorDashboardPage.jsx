@@ -169,12 +169,12 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
             <span>Rezervări & Validare</span>
           </button>
           <button
-            style={styles.subnavTabDisabled}
-            disabled
-            title="Va fi activat în Pasul 3.1b"
+            onClick={() => navigate('/operator/predare-retur')}
+            style={styles.subnavTab}
+            title="Navighează la Pagina 2: Predare & Retur Ghișeu"
           >
             <span style={styles.tabStepNumber}>2</span>
-            <span>Predare & Retur Ghișeu (În curând)</span>
+            <span>Predare & Retur Ghișeu</span>
           </button>
           <button
             style={styles.subnavTabDisabled}
