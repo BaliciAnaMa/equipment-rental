@@ -114,10 +114,14 @@ export const rezervariApi = {
     return await cerereApi(`/rezervari/toate${querystring}`);
   },
 
-  async actualizeazaStatus(id, statusNou) {
+  async actualizeazaStatus(id, statusNou, observatii) {
+    const body = { statusNou };
+    if (observatii && typeof observatii === 'string' && observatii.trim()) {
+      body.observatii = observatii.trim();
+    }
     return await cerereApi(`/rezervari/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ statusNou })
+      body: JSON.stringify(body)
     });
   },
 

@@ -86,7 +86,7 @@ router.patch('/:id/status', verificaRolOperator, async (req, res) => {
   const connection = await pool.getConnection();
   try {
     const { id } = req.params;
-    const { statusNou } = req.body;
+    const { statusNou, observatii } = req.body;
 
     const statusuriPermise = ['in_asteptare', 'confirmata', 'predata', 'returnata', 'anulata'];
     if (!statusuriPermise.includes(statusNou)) {
@@ -156,9 +156,16 @@ router.patch('/:id/status', verificaRolOperator, async (req, res) => {
       }
     }
 
+    let observatiiFinale = rez.observatii;
+    if (observatii && typeof observatii === 'string' && observatii.trim()) {
+      observatiiFinale = rez.observatii && rez.observatii.trim()
+        ? `${rez.observatii.trim()} | ${observatii.trim()}`
+        : observatii.trim();
+    }
+
     await connection.query(
-      'UPDATE rezervari SET status = ? WHERE id = ?',
-      [statusNou, rez.id]
+      'UPDATE rezervari SET status = ?, observatii = ? WHERE id = ?',
+      [statusNou, observatiiFinale, rez.id]
     );
 
     await connection.commit();
