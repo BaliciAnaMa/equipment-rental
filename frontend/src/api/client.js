@@ -95,8 +95,19 @@ export const echipamenteApi = {
     return await cerereApi(`/echipamente${querystring}`);
   },
 
+  async categorii() {
+    return await cerereApi('/echipamente/categorii');
+  },
+
   async detalii(id) {
     return await cerereApi(`/echipamente/${id}`);
+  },
+
+  async actualizeazaStoc(id, { stoc_total, stoc_disponibil, status }) {
+    return await cerereApi(`/echipamente/${id}/stoc`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stoc_total, stoc_disponibil, status })
+    });
   }
 };
 

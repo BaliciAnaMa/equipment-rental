@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `echipamente` (
     `garantie` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     `stoc_total` INT NOT NULL DEFAULT 1,
     `stoc_disponibil` INT NOT NULL DEFAULT 1,
-    `status` ENUM('disponibil', 'indisponibil') NOT NULL DEFAULT 'disponibil',
+    `status` ENUM('disponibil', 'mentenanta', 'indisponibil') NOT NULL DEFAULT 'disponibil',
     `creat_la` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
