@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { authApi } from '../api/client'
 import { seteazaUtilizatorCurent } from '../data/utilizatoriDemo'
 
 export default function LoginPage({ onLoginSuccess }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [tabActiv, setTabActiv] = useState('login') // 'login' sau 'register'
   
   // Stare formular
@@ -15,6 +16,25 @@ export default function LoginPage({ onLoginSuccess }) {
   const [telefon, setTelefon] = useState('')
   const [mesaj, setMesaj] = useState('')
   const [seIncarca, setSeIncarca] = useState(false)
+
+  // Redirecționare inteligentă în funcție de rol
+  const redirectioneazaDupaRol = (utilizator) => {
+    if (!utilizator) {
+      navigate('/')
+      return
+    }
+    if (utilizator.rol === 'admin') {
+      navigate('/admin')
+      return
+    }
+    if (utilizator.rol === 'operator') {
+      navigate('/operator')
+      return
+    }
+    // Client
+    const from = location.state?.from?.pathname
+    navigate(from || '/')
+  }
 
   // Autentificare prin formular conectat la API
   const handleSubmit = async (e) => {
@@ -44,13 +64,13 @@ export default function LoginPage({ onLoginSuccess }) {
         const utilizator = raspuns.utilizator
         seteazaUtilizatorCurent(utilizator)
         if (onLoginSuccess) onLoginSuccess(utilizator)
-        navigate('/')
+        redirectioneazaDupaRol(utilizator)
       } else {
         const raspuns = await authApi.login(email, parola)
         const utilizator = raspuns.utilizator
         seteazaUtilizatorCurent(utilizator)
         if (onLoginSuccess) onLoginSuccess(utilizator)
-        navigate('/')
+        redirectioneazaDupaRol(utilizator)
       }
     } catch (err) {
       setMesaj(err.message || 'A apărut o eroare la autentificare.')
@@ -68,7 +88,7 @@ export default function LoginPage({ onLoginSuccess }) {
       const utilizator = raspuns.utilizator
       seteazaUtilizatorCurent(utilizator)
       if (onLoginSuccess) onLoginSuccess(utilizator)
-      navigate('/')
+      redirectioneazaDupaRol(utilizator)
     } catch (err) {
       setMesaj(err.message || 'Eroare la autentificarea contului demo.')
     } finally {
@@ -85,7 +105,7 @@ export default function LoginPage({ onLoginSuccess }) {
       const utilizator = raspuns.utilizator
       seteazaUtilizatorCurent(utilizator)
       if (onLoginSuccess) onLoginSuccess(utilizator)
-      navigate('/operator')
+      redirectioneazaDupaRol(utilizator)
     } catch (err) {
       setMesaj(err.message || 'Eroare la autentificarea contului de operator demo.')
     } finally {
@@ -197,6 +217,14 @@ export default function LoginPage({ onLoginSuccess }) {
           <button type="submit" className="btn-primary" style={styles.submitBtn} disabled={seIncarca}>
             {seIncarca ? 'Se procesează...' : (tabActiv === 'login' ? 'Intră în cont' : 'Finalizează contul')}
           </button>
+
+          {/* Notă discretă despre detecția automată a rolurilor interne */}
+          <div style={styles.domainNoticeBox}>
+            <span style={styles.domainNoticeIcon}>ℹ️</span>
+            <div style={styles.domainNoticeText}>
+              <strong>Roluri interne RentCam:</strong> Adresele <code>@rentcam.ro/.com</code> sunt alocate automat ca <strong>Operator Ghișeu</strong>, iar <code>@administrator.ro/.com</code> ca <strong>Administrator</strong>. Toate celelalte domenii sunt configurate ca <strong>Client</strong>.
+            </div>
+          </div>
         </form>
 
         {/* Buton rapid Demo Client */}
@@ -387,5 +415,24 @@ const styles = {
     fontSize: '11px',
     color: 'var(--color-text-muted)',
     fontWeight: '600'
+  },
+  domainNoticeBox: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '8px',
+    backgroundColor: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    borderRadius: 'var(--radius-md)',
+    padding: '10px 12px',
+    marginTop: '6px'
+  },
+  domainNoticeIcon: {
+    fontSize: '14px',
+    lineHeight: 1.2
+  },
+  domainNoticeText: {
+    fontSize: '11px',
+    color: '#64748B',
+    lineHeight: 1.4
   }
 }

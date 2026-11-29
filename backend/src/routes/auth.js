@@ -7,7 +7,20 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const { verificaToken, JWT_SECRET } = require('../middleware/auth');
 
-// POST /api/auth/register — Creează cont nou în utilizatori cu rol 'client'
+// Determină rolul automat după domeniul de e-mail
+function determinaRolDupaEmail(email) {
+  if (!email || typeof email !== 'string') return 'client';
+  const curat = email.trim().toLowerCase();
+  if (curat.endsWith('@administrator.com') || curat.endsWith('@administrator.ro')) {
+    return 'admin';
+  }
+  if (curat.endsWith('@rentcam.com') || curat.endsWith('@rentcam.ro')) {
+    return 'operator';
+  }
+  return 'client';
+}
+
+// POST /api/auth/register — Creează cont nou în utilizatori cu rol determinat automat după domeniu
 router.post('/register', async (req, res) => {
   try {
     const { nume_complet, nume_companie, email, telefon, parola } = req.body;
@@ -28,11 +41,12 @@ router.post('/register', async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const parola_hash = await bcrypt.hash(parola, salt);
+    const rol = determinaRolDupaEmail(email);
 
     const [rezultat] = await pool.query(
       `INSERT INTO utilizatori (nume_complet, nume_companie, email, telefon, parola_hash, rol)
-       VALUES (?, ?, ?, ?, ?, 'client')`,
-      [nume_complet, nume_companie || null, email, telefon || null, parola_hash]
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [nume_complet, nume_companie || null, email, telefon || null, parola_hash, rol]
     );
 
     const utilizatorNou = {
@@ -41,7 +55,7 @@ router.post('/register', async (req, res) => {
       nume_companie: nume_companie || null,
       email,
       telefon: telefon || null,
-      rol: 'client'
+      rol
     };
 
     const token = jwt.sign(
@@ -95,13 +109,22 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ mesaj: 'Email sau parolă incorectă.' });
     }
 
+    // Verifică și sincronizează rolul dacă domeniul de email impune rolul de operator sau admin
+    const rolDeterminat = determinaRolDupaEmail(u.email);
+    let rolFinal = u.rol;
+
+    if (u.rol !== rolDeterminat && (rolDeterminat === 'operator' || rolDeterminat === 'admin')) {
+      await pool.query('UPDATE utilizatori SET rol = ? WHERE id = ?', [rolDeterminat, u.id]);
+      rolFinal = rolDeterminat;
+    }
+
     const dateUtilizator = {
       id: u.id,
       nume_complet: u.nume_complet,
       nume_companie: u.nume_companie,
       email: u.email,
       telefon: u.telefon,
-      rol: u.rol
+      rol: rolFinal
     };
 
     const token = jwt.sign(
