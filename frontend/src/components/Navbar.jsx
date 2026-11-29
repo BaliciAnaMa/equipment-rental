@@ -1,7 +1,47 @@
+// frontend/src/components/Navbar.jsx — Bara de navigație principală RentCam
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { logoutUtilizator } from '../data/utilizatoriDemo'
 import { numarProduseCos, golesteCos, NUME_EVENIMENT_COS } from '../data/cosDemo'
+
+// Funcție utilitară pentru calculul dinamic al inițialelor reale (ex. "Ana Balici" -> "AB")
+function obtineInitiale(user) {
+  if (!user) return 'CL'
+  // Dacă există nume și prenume separate
+  if (user.prenume && user.nume) {
+    const p = String(user.prenume).trim()
+    const n = String(user.nume).trim()
+    if (p && n) return `${p[0]}${n[0]}`.toUpperCase()
+  }
+  // Din câmpul nume complet sau nume_complet
+  const numeText = String(user.nume || user.nume_complet || '').trim()
+  if (numeText) {
+    const parti = numeText.split(/\s+/).filter(Boolean)
+    if (parti.length >= 2) {
+      return `${parti[0][0]}${parti[1][0]}`.toUpperCase()
+    }
+    if (parti.length === 1 && parti[0].length >= 2) {
+      return parti[0].substring(0, 2).toUpperCase()
+    }
+    if (parti.length === 1 && parti[0].length === 1) {
+      return parti[0].toUpperCase()
+    }
+  }
+  return 'CL'
+}
+
+// Formatare etichetă nume utilizator în funcție de rol
+function obtineEtichetaUtilizator(user) {
+  if (!user) return ''
+  const numeText = String(user.nume || user.nume_complet || 'Utilizator').trim()
+  if (user.rol === 'operator') {
+    return `${numeText} - operator`
+  }
+  if (user.rol === 'admin') {
+    return `${numeText} - admin`
+  }
+  return numeText
+}
 
 export default function Navbar({ utilizatorCurent, onLogout }) {
   const navigate = useNavigate()
@@ -32,6 +72,10 @@ export default function Navbar({ utilizatorCurent, onLogout }) {
     navigate('/login')
   }
 
+  const esteStaff = utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin')
+  const initialeleReale = obtineInitiale(utilizatorCurent)
+  const etichetaNume = obtineEtichetaUtilizator(utilizatorCurent)
+
   return (
     <header style={styles.header}>
       <div style={styles.navContainer}>
@@ -52,8 +96,28 @@ export default function Navbar({ utilizatorCurent, onLogout }) {
             Catalog
           </Link>
 
-          {/* Vizibile DOAR pentru client logat: Rezervările mele și Coșul */}
-          {utilizatorCurent && (
+          {/* Link public mereu vizibil pentru toți vizitatorii */}
+          <Link to="/help" style={styles.navLink}>
+            Ghid Închiriere & FAQ
+          </Link>
+
+          {/* Link Panou Ghișeu (operator) sau Panou Admin (admin) */}
+          {utilizatorCurent && utilizatorCurent.rol === 'operator' && (
+            <Link to="/operator" style={styles.operatorNavLink}>
+              <span style={styles.operatorIcon}>📋</span>
+              <span>Panou Ghișeu</span>
+            </Link>
+          )}
+
+          {utilizatorCurent && utilizatorCurent.rol === 'admin' && (
+            <Link to="/operator" style={styles.operatorNavLink}>
+              <span style={styles.operatorIcon}>⚙️</span>
+              <span>Panou Admin</span>
+            </Link>
+          )}
+
+          {/* Vizibile DOAR pentru client logat (eliminat complet pentru operator și admin) */}
+          {utilizatorCurent && !esteStaff && (
             <>
               <Link to="/rezervarile-mele" style={styles.navLink}>
                 Rezervările mele
@@ -74,12 +138,12 @@ export default function Navbar({ utilizatorCurent, onLogout }) {
             <div style={styles.userSection}>
               <div style={styles.userBadge}>
                 <span style={styles.userAvatar}>
-                  {utilizatorCurent.avatar || 'CL'}
+                  {initialeleReale}
                 </span>
                 <span style={styles.userName}>
-                  {utilizatorCurent.nume}
+                  {etichetaNume}
                 </span>
-                {utilizatorCurent.companie && (
+                {utilizatorCurent.companie && !esteStaff && (
                   <span style={styles.companyTag}>
                     • {utilizatorCurent.companie}
                   </span>
@@ -166,6 +230,23 @@ const styles = {
     padding: '8px 12px',
     borderRadius: 'var(--radius-sm)',
     transition: 'all var(--motion-fast)'
+  },
+  operatorNavLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    textDecoration: 'none',
+    fontSize: '13px',
+    fontWeight: '800',
+    color: '#B91C1C',
+    backgroundColor: '#FEF2F2',
+    border: '1.5px solid #FECACA',
+    padding: '6px 12px',
+    borderRadius: 'var(--radius-full)',
+    transition: 'all var(--motion-fast)'
+  },
+  operatorIcon: {
+    fontSize: '14px'
   },
   cartButton: {
     display: 'inline-flex',

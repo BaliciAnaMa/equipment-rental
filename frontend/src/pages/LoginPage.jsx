@@ -1,9 +1,11 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { loginClientDemo, seteazaUtilizatorCurent } from '../data/utilizatoriDemo'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { authApi } from '../api/client'
+import { seteazaUtilizatorCurent } from '../data/utilizatoriDemo'
 
 export default function LoginPage({ onLoginSuccess }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [tabActiv, setTabActiv] = useState('login') // 'login' sau 'register'
   
   // Stare formular
@@ -11,11 +13,34 @@ export default function LoginPage({ onLoginSuccess }) {
   const [parola, setParola] = useState('')
   const [nume, setNume] = useState('')
   const [companie, setCompanie] = useState('')
+  const [telefon, setTelefon] = useState('')
   const [mesaj, setMesaj] = useState('')
+  const [seIncarca, setSeIncarca] = useState(false)
 
-  // Autentificare prin formular clasic
-  const handleSubmit = (e) => {
+  // Redirecționare inteligentă în funcție de rol
+  const redirectioneazaDupaRol = (utilizator) => {
+    if (!utilizator) {
+      navigate('/')
+      return
+    }
+    if (utilizator.rol === 'admin') {
+      navigate('/admin')
+      return
+    }
+    if (utilizator.rol === 'operator') {
+      navigate('/operator')
+      return
+    }
+    // Client
+    const from = location.state?.from?.pathname
+    navigate(from || '/')
+  }
+
+  // Autentificare prin formular conectat la API
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    setMesaj('')
+
     if (!email || !parola) {
       setMesaj('Te rugăm să completezi emailul și parola.')
       return
@@ -26,25 +51,66 @@ export default function LoginPage({ onLoginSuccess }) {
       return
     }
 
-    const utilizatorNou = {
-      id: 'usr_' + Date.now(),
-      nume: tabActiv === 'register' ? nume : (email.split('@')[0] || 'Client'),
-      companie: companie || 'Producție Independentă',
-      email: email,
-      rol: 'client',
-      avatar: (nume ? nume.substring(0, 2) : 'CL').toUpperCase()
+    setSeIncarca(true)
+    try {
+      if (tabActiv === 'register') {
+        const raspuns = await authApi.register({
+          nume_complet: nume,
+          nume_companie: companie,
+          email,
+          telefon,
+          parola
+        })
+        const utilizator = raspuns.utilizator
+        seteazaUtilizatorCurent(utilizator)
+        if (onLoginSuccess) onLoginSuccess(utilizator)
+        redirectioneazaDupaRol(utilizator)
+      } else {
+        const raspuns = await authApi.login(email, parola)
+        const utilizator = raspuns.utilizator
+        seteazaUtilizatorCurent(utilizator)
+        if (onLoginSuccess) onLoginSuccess(utilizator)
+        redirectioneazaDupaRol(utilizator)
+      }
+    } catch (err) {
+      setMesaj(err.message || 'A apărut o eroare la autentificare.')
+    } finally {
+      setSeIncarca(false)
     }
-
-    seteazaUtilizatorCurent(utilizatorNou)
-    if (onLoginSuccess) onLoginSuccess(utilizatorNou)
-    navigate('/')
   }
 
-  // Buton rapid Demo Client
-  const handleDemoClient = () => {
-    const client = loginClientDemo()
-    if (onLoginSuccess) onLoginSuccess(client)
-    navigate('/')
+  // Buton rapid Demo Client conectat la API backend cu contul demo din MySQL
+  const handleDemoClient = async () => {
+    setMesaj('')
+    setSeIncarca(true)
+    try {
+      const raspuns = await authApi.login('client@rentcam.ro', 'parola123')
+      const utilizator = raspuns.utilizator
+      seteazaUtilizatorCurent(utilizator)
+      if (onLoginSuccess) onLoginSuccess(utilizator)
+      redirectioneazaDupaRol(utilizator)
+    } catch (err) {
+      setMesaj(err.message || 'Eroare la autentificarea contului demo.')
+    } finally {
+      setSeIncarca(false)
+    }
+  }
+
+  // Buton rapid Demo Operator Ghișeu conectat la API backend cu contul de operator din MySQL
+  const handleDemoOperator = async () => {
+    setMesaj('')
+    setSeIncarca(true)
+    try {
+      const raspuns = await authApi.login('operator@rentcam.ro', 'parola123')
+      const utilizator = raspuns.utilizator
+      seteazaUtilizatorCurent(utilizator)
+      if (onLoginSuccess) onLoginSuccess(utilizator)
+      redirectioneazaDupaRol(utilizator)
+    } catch (err) {
+      setMesaj(err.message || 'Eroare la autentificarea contului de operator demo.')
+    } finally {
+      setSeIncarca(false)
+    }
   }
 
   return (
@@ -98,6 +164,7 @@ export default function LoginPage({ onLoginSuccess }) {
                   placeholder="Ex: Andrei Ionescu"
                   value={nume}
                   onChange={(e) => setNume(e.target.value)}
+                  disabled={seIncarca}
                 />
               </div>
 
@@ -108,6 +175,18 @@ export default function LoginPage({ onLoginSuccess }) {
                   placeholder="Ex: Studio Nord SRL"
                   value={companie}
                   onChange={(e) => setCompanie(e.target.value)}
+                  disabled={seIncarca}
+                />
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Telefon (opțional)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: +40 722 000 111"
+                  value={telefon}
+                  onChange={(e) => setTelefon(e.target.value)}
+                  disabled={seIncarca}
                 />
               </div>
             </>
@@ -120,6 +199,7 @@ export default function LoginPage({ onLoginSuccess }) {
               placeholder="nume@studio.ro"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={seIncarca}
             />
           </div>
 
@@ -130,28 +210,59 @@ export default function LoginPage({ onLoginSuccess }) {
               placeholder="••••••••"
               value={parola}
               onChange={(e) => setParola(e.target.value)}
+              disabled={seIncarca}
             />
           </div>
 
-          <button type="submit" className="btn-primary" style={styles.submitBtn}>
-            {tabActiv === 'login' ? 'Intră în cont' : 'Finalizează contul'}
+          <button type="submit" className="btn-primary" style={styles.submitBtn} disabled={seIncarca}>
+            {seIncarca ? 'Se procesează...' : (tabActiv === 'login' ? 'Intră în cont' : 'Finalizează contul')}
           </button>
+
+          {/* Notă discretă despre detecția automată a rolurilor interne */}
+          <div style={styles.domainNoticeBox}>
+            <span style={styles.domainNoticeIcon}>ℹ️</span>
+            <div style={styles.domainNoticeText}>
+              <strong>Roluri interne RentCam:</strong> Adresele <code>@rentcam.ro/.com</code> sunt alocate automat ca <strong>Operator Ghișeu</strong>, iar <code>@administrator.ro/.com</code> ca <strong>Administrator</strong>. Toate celelalte domenii sunt configurate ca <strong>Client</strong>.
+            </div>
+          </div>
         </form>
 
         {/* Buton rapid Demo Client */}
         <div style={styles.demoSection}>
-          <div style={styles.demoTitle}>Acces Rapid Demonstrativ</div>
-          <button
-            type="button"
-            onClick={handleDemoClient}
-            style={styles.demoBtn}
-          >
-            <span style={styles.demoBtnIcon}>🎬</span>
-            <div>
-              <div style={styles.demoBtnName}>Intră ca Client Demo (Andrei Ionescu)</div>
-              <div style={styles.demoBtnEmail}>client@rentcam.ro • Studio Nord</div>
-            </div>
-          </button>
+          <div style={styles.demoTitle}>Acces Rapid Demonstrativ (MySQL)</div>
+          <div style={styles.demoButtonsGrid}>
+            <button
+              type="button"
+              onClick={handleDemoClient}
+              style={styles.demoBtn}
+              disabled={seIncarca}
+            >
+              <span style={styles.demoBtnIcon}>🎬</span>
+              <div>
+                <div style={styles.demoBtnName}>Client Demo (Andrei Ionescu)</div>
+                <div style={styles.demoBtnEmail}>client@rentcam.ro • Parola: parola123</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDemoOperator}
+              style={{
+                ...styles.demoBtn,
+                background: '#FEF2F2',
+                borderColor: '#FECACA'
+              }}
+              disabled={seIncarca}
+            >
+              <span style={styles.demoBtnIcon}>📋</span>
+              <div>
+                <div style={{ ...styles.demoBtnName, color: 'var(--color-primary)' }}>
+                  Demo Operator Ghișeu (RentCam)
+                </div>
+                <div style={styles.demoBtnEmail}>operator@rentcam.ro • Parola: parola123</div>
+              </div>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -273,6 +384,11 @@ const styles = {
     textAlign: 'center',
     marginBottom: '12px'
   },
+  demoButtonsGrid: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
   demoBtn: {
     width: '100%',
     padding: '12px 16px',
@@ -299,5 +415,24 @@ const styles = {
     fontSize: '11px',
     color: 'var(--color-text-muted)',
     fontWeight: '600'
+  },
+  domainNoticeBox: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '8px',
+    backgroundColor: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    borderRadius: 'var(--radius-md)',
+    padding: '10px 12px',
+    marginTop: '6px'
+  },
+  domainNoticeIcon: {
+    fontSize: '14px',
+    lineHeight: 1.2
+  },
+  domainNoticeText: {
+    fontSize: '11px',
+    color: '#64748B',
+    lineHeight: 1.4
   }
 }
