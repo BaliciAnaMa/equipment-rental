@@ -132,7 +132,22 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
 
-  // Formatare tip tarif
+  // Calcul număr de zile între două date defensiv
+  const calculeazaZile = (dataStart, dataEnd) => {
+    if (!dataStart || !dataEnd) return null
+    try {
+      const d1 = new Date(dataStart)
+      const d2 = new Date(dataEnd)
+      if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return null
+      const diffTime = d2.getTime() - d1.getTime()
+      const zile = Math.round(diffTime / (1000 * 60 * 60 * 24))
+      return zile > 0 ? zile : 1
+    } catch {
+      return null
+    }
+  }
+
+  // Formatare tip tarif defensiv
   const formateazaTarif = (tip) => {
     if (tip === 'weekend') return 'Weekend'
     if (tip === '7_zile') return '7 Zile'
@@ -162,27 +177,27 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
           </button>
         </div>
 
-        {/* Sub-navigație superioară conform cerinței (Pregătită pentru cele 3 etape de operator) */}
+        {/* Sub-navigație superioară conform cerinței (Cele 3 etape de operator cu progresie cromatică caldă) */}
         <div style={styles.subnavContainer}>
-          <button style={{ ...styles.subnavTab, ...styles.subnavTabActive }}>
-            <span style={styles.tabStepNumber}>1</span>
-            <span>Rezervări & Validare</span>
+          <button style={{ ...styles.subnavTab, ...styles.subnavTab1Active }}>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#EF4444', color: '#FFFFFF' }}>1</span>
+            <span>1. Rezervări & Validare</span>
           </button>
           <button
             onClick={() => navigate('/operator/predare-retur')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab2Inactive }}
             title="Navighează la Pagina 2: Predare & Retur Ghișeu"
           >
-            <span style={styles.tabStepNumber}>2</span>
-            <span>Predare & Retur Ghișeu</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FFEDD5', color: '#EA580C' }}>2</span>
+            <span>2. Predare & Retur Ghișeu</span>
           </button>
           <button
             onClick={() => navigate('/operator/stocuri')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab3Inactive }}
             title="Navighează la Pagina 3: Gestiune Stocuri & Serii"
           >
-            <span style={styles.tabStepNumber}>3</span>
-            <span>Gestiune Stocuri & Serii</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FEF3C7', color: '#D97706' }}>3</span>
+            <span>3. Gestiune Stocuri & Serii</span>
           </button>
         </div>
       </div>
@@ -368,13 +383,11 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
             <table style={styles.table}>
               <thead>
                 <tr style={styles.tableHeadRow}>
-                  <th style={styles.th}>Cod & Dată Plasare</th>
-                  <th style={styles.th}>Client & Contact</th>
-                  <th style={styles.th}>Perioadă Închiriere</th>
-                  <th style={styles.th}>Articole Solicitate</th>
-                  <th style={styles.th}>Totaluri (Chirie / Garanție)</th>
-                  <th style={styles.th}>Status</th>
-                  <th style={{ ...styles.th, textAlign: 'right' }}>Acțiuni Validare</th>
+                  <th style={{ ...styles.th, width: '14%' }}>Rezervare</th>
+                  <th style={{ ...styles.th, width: '22%' }}>Client</th>
+                  <th style={{ ...styles.th, width: '28%' }}>Perioadă & Echipamente</th>
+                  <th style={{ ...styles.th, width: '16%' }}>Total & Status</th>
+                  <th style={{ ...styles.th, width: '20%', textAlign: 'right' }}>Acțiuni</th>
                 </tr>
               </thead>
               <tbody>
@@ -382,18 +395,19 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                   const badge = obtineBadgeStatus(rez.status)
                   const esteInAsteptare = rez.status === 'in_asteptare'
                   const esteInProcesare = seProceseazaId === rez.id
+                  const nrZile = calculeazaZile(rez.data_ridicare, rez.data_predare)
 
                   return (
                     <tr key={rez.id} style={styles.tableRow}>
-                      {/* Cod & Dată */}
+                      {/* Coloana 1 (~14%): Rezervare (Cod + Dată plasare) */}
                       <td style={styles.td}>
                         <div style={styles.codRezervare}>{rez.cod_rezervare}</div>
                         <div style={styles.dataPlasare}>
-                          Plasată: {formateazaData(rez.creat_la)}
+                          {formateazaData(rez.creat_la)}
                         </div>
                       </td>
 
-                      {/* Detalii Client */}
+                      {/* Coloana 2 (~22%): Client (Nume + Companie + Telefon/Email) */}
                       <td style={styles.td}>
                         <div style={styles.clientNume}>
                           {rez.client_nume || 'Client RentCam'}
@@ -404,46 +418,32 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                           </div>
                         )}
                         <div style={styles.clientContact}>
-                          <span>📞 {rez.client_telefon || 'Fără telefon'}</span>
-                          <span>✉️ {rez.client_email}</span>
+                          <span>📞 {rez.client_telefon || '-'}</span>
+                          <span style={styles.clientEmailText}>✉️ {rez.client_email}</span>
                         </div>
                       </td>
 
-                      {/* Perioadă */}
+                      {/* Coloana 3 (~28%): Perioadă & Echipamente */}
                       <td style={styles.td}>
                         <div style={styles.perioadaBox}>
-                          <div style={styles.perioadaRand}>
-                            <span style={styles.perioadaLabel}>Ridicare:</span>
-                            <span style={styles.perioadaValoare}>{formateazaData(rez.data_ridicare)}</span>
+                          <div style={styles.perioadaInterval}>
+                            📅 <strong>{formateazaData(rez.data_ridicare)}</strong> ➜ <strong>{formateazaData(rez.data_predare)}</strong>
+                            {nrZile && <span style={styles.zileBadge}>({nrZile} {nrZile === 1 ? 'zi' : 'zile'})</span>}
                           </div>
-                          <div style={styles.perioadaRand}>
-                            <span style={styles.perioadaLabel}>Predare:</span>
-                            <span style={styles.perioadaValoare}>{formateazaData(rez.data_predare)}</span>
+                          <div style={styles.articoleInline}>
+                            {(rez.articole || []).map((art, idx) => (
+                              <span key={idx} style={styles.articolTag}>
+                                {art.echipament_nume} (x{art.cantitate})
+                              </span>
+                            ))}
+                            {(!rez.articole || rez.articole.length === 0) && (
+                              <span style={styles.faraArticole}>Fără articole înregistrate</span>
+                            )}
                           </div>
                         </div>
                       </td>
 
-                      {/* Articole */}
-                      <td style={styles.td}>
-                        <div style={styles.articoleList}>
-                          {(rez.articole || []).map((art, idx) => (
-                            <div key={idx} style={styles.articolRow}>
-                              <span style={styles.articolDot}>•</span>
-                              <span style={styles.articolNume}>
-                                {art.echipament_nume}
-                              </span>
-                              <span style={styles.articolMeta}>
-                                x{art.cantitate} ({formateazaTarif(art.tip_tarif)})
-                              </span>
-                            </div>
-                          ))}
-                          {(!rez.articole || rez.articole.length === 0) && (
-                            <span style={styles.faraArticole}>Fără articole înregistrate</span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Totaluri */}
+                      {/* Coloana 4 (~16%): Total & Status */}
                       <td style={styles.td}>
                         <div style={styles.chirieTotal}>
                           {Number(rez.total_chirie).toLocaleString('ro-RO')} lei
@@ -451,23 +451,21 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                         <div style={styles.garantieTotal}>
                           Garanție: {Number(rez.total_garantie).toLocaleString('ro-RO')} lei
                         </div>
+                        <div style={{ marginTop: '4px' }}>
+                          <span
+                            style={{
+                              ...styles.statusBadge,
+                              backgroundColor: badge.bg,
+                              color: badge.color,
+                              borderColor: badge.border
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
                       </td>
 
-                      {/* Status */}
-                      <td style={styles.td}>
-                        <span
-                          style={{
-                            ...styles.statusBadge,
-                            backgroundColor: badge.bg,
-                            color: badge.color,
-                            borderColor: badge.border
-                          }}
-                        >
-                          {badge.label}
-                        </span>
-                      </td>
-
-                      {/* Acțiuni */}
+                      {/* Coloana 5 (~20%): Acțiuni compacte */}
                       <td style={{ ...styles.td, textAlign: 'right' }}>
                         <div style={styles.actionButtons}>
                           <button
@@ -517,11 +515,29 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
             <div style={styles.modalHeader}>
               <div>
                 <span style={styles.modalSub}>FIȘĂ REZERVARE</span>
-                <h2 style={styles.modalTitle}>{rezervareSelectata.cod_rezervare}</h2>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
+                  <h2 style={styles.modalTitle}>{rezervareSelectata.cod_rezervare || `RC-${rezervareSelectata.id}`}</h2>
+                  {(() => {
+                    const b = obtineBadgeStatus(rezervareSelectata.status)
+                    return (
+                      <span
+                        style={{
+                          ...styles.statusBadge,
+                          backgroundColor: b.bg,
+                          color: b.color,
+                          borderColor: b.border
+                        }}
+                      >
+                        {b.label}
+                      </span>
+                    )
+                  })()}
+                </div>
               </div>
               <button
                 onClick={() => setRezervareSelectata(null)}
                 style={styles.modalCloseBtn}
+                title="Închide fereastra"
               >
                 ✕
               </button>
@@ -534,57 +550,70 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                 <div style={styles.modalInfoGrid}>
                   <div>
                     <span style={styles.infoLabel}>Nume complet:</span>
-                    <div style={styles.infoValue}>{rezervareSelectata.client_nume || 'Client RentCam'}</div>
+                    <div style={styles.infoValue}>
+                      {rezervareSelectata.client_nume || rezervareSelectata.utilizator?.nume || 'Client RentCam'}
+                    </div>
                   </div>
                   <div>
                     <span style={styles.infoLabel}>Companie / Studio:</span>
-                    <div style={styles.infoValue}>{rezervareSelectata.client_companie || 'Persoană fizică'}</div>
+                    <div style={styles.infoValue}>
+                      {rezervareSelectata.client_companie || rezervareSelectata.utilizator?.companie || 'Persoană fizică'}
+                    </div>
                   </div>
                   <div>
                     <span style={styles.infoLabel}>Telefon:</span>
-                    <div style={styles.infoValue}>{rezervareSelectata.client_telefon || '-'}</div>
+                    <div style={styles.infoValue}>
+                      {rezervareSelectata.client_telefon || rezervareSelectata.utilizator?.telefon || '-'}
+                    </div>
                   </div>
                   <div>
                     <span style={styles.infoLabel}>Email:</span>
-                    <div style={styles.infoValue}>{rezervareSelectata.client_email || '-'}</div>
+                    <div style={styles.infoValue}>
+                      {rezervareSelectata.client_email || rezervareSelectata.utilizator?.email || '-'}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Date și Observații */}
+              {/* Perioadă și Observații */}
               <div style={styles.modalSection}>
-                <h4 style={styles.modalSectionTitle}>📅 Perioadă & Observații</h4>
+                <h4 style={styles.modalSectionTitle}>📅 Perioadă Închiriere</h4>
                 <div style={styles.modalInfoGrid}>
                   <div>
-                    <span style={styles.infoLabel}>Data Ridicare:</span>
-                    <div style={styles.infoValue}>{formateazaData(rezervareSelectata.data_ridicare)}</div>
-                  </div>
-                  <div>
-                    <span style={styles.infoLabel}>Data Predare:</span>
-                    <div style={styles.infoValue}>{formateazaData(rezervareSelectata.data_predare)}</div>
-                  </div>
-                  <div>
-                    <span style={styles.infoLabel}>Status curent:</span>
+                    <span style={styles.infoLabel}>Data Ridicare (Check-out):</span>
                     <div style={styles.infoValue}>
-                      <span
-                        style={{
-                          ...styles.statusBadge,
-                          ...obtineBadgeStatus(rezervareSelectata.status)
-                        }}
-                      >
-                        {obtineBadgeStatus(rezervareSelectata.status).label}
-                      </span>
+                      {formateazaData(rezervareSelectata.data_ridicare || rezervareSelectata.data_start)}
                     </div>
                   </div>
                   <div>
-                    <span style={styles.infoLabel}>Plasată la:</span>
-                    <div style={styles.infoValue}>{formateazaData(rezervareSelectata.creat_la)}</div>
+                    <span style={styles.infoLabel}>Data Predare (Check-in):</span>
+                    <div style={styles.infoValue}>
+                      {formateazaData(rezervareSelectata.data_predare || rezervareSelectata.data_end)}
+                    </div>
+                  </div>
+                  <div>
+                    <span style={styles.infoLabel}>Durată închiriere:</span>
+                    <div style={styles.infoValue}>
+                      {calculeazaZile(
+                        rezervareSelectata.data_ridicare || rezervareSelectata.data_start,
+                        rezervareSelectata.data_predare || rezervareSelectata.data_end
+                      ) ? `${calculeazaZile(
+                        rezervareSelectata.data_ridicare || rezervareSelectata.data_start,
+                        rezervareSelectata.data_predare || rezervareSelectata.data_end
+                      )} zile` : '1 zi'}
+                    </div>
+                  </div>
+                  <div>
+                    <span style={styles.infoLabel}>Data plasării:</span>
+                    <div style={styles.infoValue}>
+                      {formateazaData(rezervareSelectata.creat_la || rezervareSelectata.createdAt)}
+                    </div>
                   </div>
                 </div>
 
                 {rezervareSelectata.observatii && (
                   <div style={styles.observatiiBox}>
-                    <span style={styles.infoLabel}>Observații client / Note:</span>
+                    <span style={styles.infoLabel}>Observații client / Notă retur:</span>
                     <p style={styles.observatiiText}>{rezervareSelectata.observatii}</p>
                   </div>
                 )}
@@ -592,42 +621,72 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
 
               {/* Articole Rezervate */}
               <div style={styles.modalSection}>
-                <h4 style={styles.modalSectionTitle}>📦 Articole Rezervate</h4>
+                <h4 style={styles.modalSectionTitle}>
+                  📦 Articole Rezervate ({((rezervareSelectata.articole || rezervareSelectata.echipamente || []).length)} produse)
+                </h4>
                 <div style={styles.modalArticoleTable}>
                   <div style={styles.modalArticolHeader}>
                     <span>Echipament</span>
                     <span>Tarif</span>
-                    <span>Cantitate</span>
+                    <span style={{ textAlign: 'center' }}>Cantitate</span>
                     <span style={{ textAlign: 'right' }}>Preț Chirie</span>
                     <span style={{ textAlign: 'right' }}>Garanție</span>
                   </div>
-                  {(rezervareSelectata.articole || []).map((art, idx) => (
-                    <div key={idx} style={styles.modalArticolRow}>
-                      <span style={{ fontWeight: '700', color: 'var(--color-text)' }}>
-                        {art.echipament_nume}
-                      </span>
-                      <span>{formateazaTarif(art.tip_tarif)}</span>
-                      <span>{art.cantitate} buc.</span>
-                      <span style={{ textAlign: 'right', fontWeight: '700' }}>
-                        {Number(art.pret_unitar * art.cantitate).toLocaleString('ro-RO')} lei
-                      </span>
-                      <span style={{ textAlign: 'right', color: 'var(--color-text-muted)' }}>
-                        {Number(art.garantie_unitara * art.cantitate).toLocaleString('ro-RO')} lei
-                      </span>
+                  {((rezervareSelectata.articole || rezervareSelectata.echipamente || []).map((art, idx) => {
+                    const cantitate = Number(art.cantitate) || 1
+                    const pretUnitar = Number(art.pret_unitar || art.tarif_zi || 0)
+                    const garantieUnitara = Number(art.garantie_unitara || art.garantie || 0)
+                    const pretTotalArticol = Number(art.subtotal_chirie !== undefined ? art.subtotal_chirie : pretUnitar * cantitate) || 0
+                    const garantieTotalArticol = Number(art.subtotal_garantie !== undefined ? art.subtotal_garantie : garantieUnitara * cantitate) || 0
+
+                    return (
+                      <div key={idx} style={styles.modalArticolRow}>
+                        <div>
+                          <div style={{ fontWeight: '700', color: 'var(--color-text)' }}>
+                            {art.echipament_nume || art.nume || 'Echipament'}
+                          </div>
+                          {(art.cod_echipament || art.cod) && (
+                            <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+                              Cod: {art.cod_echipament || art.cod}
+                            </span>
+                          )}
+                        </div>
+                        <span>{formateazaTarif(art.tip_tarif)}</span>
+                        <span style={{ textAlign: 'center' }}>{cantitate} buc.</span>
+                        <span style={{ textAlign: 'right', fontWeight: '700' }}>
+                          {pretTotalArticol.toLocaleString('ro-RO')} lei
+                        </span>
+                        <span style={{ textAlign: 'right', color: 'var(--color-text-muted)' }}>
+                          {garantieTotalArticol.toLocaleString('ro-RO')} lei
+                        </span>
+                      </div>
+                    )
+                  }))}
+                  {(!rezervareSelectata.articole || rezervareSelectata.articole.length === 0) &&
+                   (!rezervareSelectata.echipamente || rezervareSelectata.echipamente.length === 0) && (
+                    <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '12px' }}>
+                      Nu există echipamente asociate în fișa acestei rezervări.
                     </div>
-                  ))}
+                  )}
                 </div>
 
+                {/* Sumar Financiar */}
                 <div style={styles.modalTotals}>
                   <div style={styles.modalTotalRow}>
-                    <span>Total Valoare Chirie:</span>
-                    <strong style={{ fontSize: '18px', color: 'var(--color-primary)' }}>
-                      {Number(rezervareSelectata.total_chirie).toLocaleString('ro-RO')} lei
+                    <span>Chirie totală:</span>
+                    <strong style={{ fontSize: '16px', color: 'var(--color-primary)' }}>
+                      {(Number(rezervareSelectata.total_chirie) || 0).toLocaleString('ro-RO')} lei
                     </strong>
                   </div>
                   <div style={styles.modalTotalRow}>
-                    <span>Total Garanție de reținut la ghișeu:</span>
-                    <strong>{Number(rezervareSelectata.total_garantie).toLocaleString('ro-RO')} lei</strong>
+                    <span>Garanție de reținut / eliberat:</span>
+                    <strong>{(Number(rezervareSelectata.total_garantie) || 0).toLocaleString('ro-RO')} lei</strong>
+                  </div>
+                  <div style={{ ...styles.modalTotalRow, borderTop: '1px solid #FDBA74', paddingTop: '6px', marginTop: '2px' }}>
+                    <span style={{ fontWeight: '800' }}>Total de încasat la tejghea (chirie + garanție):</span>
+                    <strong style={{ fontSize: '16px', color: '#B45309' }}>
+                      {((Number(rezervareSelectata.total_chirie) || 0) + (Number(rezervareSelectata.total_garantie) || 0)).toLocaleString('ro-RO')} lei
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -637,18 +696,47 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
               {rezervareSelectata.status === 'in_asteptare' ? (
                 <>
                   <button
-                    onClick={() => handleSchimbaStatus(rezervareSelectata.id, 'anulata', rezervareSelectata.cod_rezervare)}
+                    onClick={async () => {
+                      const id = rezervareSelectata.id
+                      const cod = rezervareSelectata.cod_rezervare
+                      setRezervareSelectata(null)
+                      await handleSchimbaStatus(id, 'anulata', cod)
+                    }}
                     style={styles.modalRejectBtn}
                     disabled={seProceseazaId === rezervareSelectata.id}
                   >
                     Respinge Rezervarea
                   </button>
                   <button
-                    onClick={() => handleSchimbaStatus(rezervareSelectata.id, 'confirmata', rezervareSelectata.cod_rezervare)}
+                    onClick={async () => {
+                      const id = rezervareSelectata.id
+                      const cod = rezervareSelectata.cod_rezervare
+                      setRezervareSelectata(null)
+                      await handleSchimbaStatus(id, 'confirmata', cod)
+                    }}
                     style={styles.modalConfirmBtn}
                     disabled={seProceseazaId === rezervareSelectata.id}
                   >
                     Confirmă și Aprobă Rezervarea
+                  </button>
+                </>
+              ) : (rezervareSelectata.status === 'confirmata' || rezervareSelectata.status === 'predata') ? (
+                <>
+                  <button
+                    onClick={() => {
+                      setRezervareSelectata(null)
+                      navigate('/operator/predare-retur')
+                    }}
+                    style={styles.modalNavToDeskBtn}
+                    title="Mergi la fluxul de predare/retur echipamente"
+                  >
+                    ➜ Către Predare & Retur Ghișeu
+                  </button>
+                  <button
+                    onClick={() => setRezervareSelectata(null)}
+                    style={styles.modalCloseFooterBtn}
+                  >
+                    Închide
                   </button>
                 </>
               ) : (
@@ -669,9 +757,9 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
 
 const styles = {
   page: {
-    maxWidth: '1280px',
+    maxWidth: '1440px',
     margin: '0 auto',
-    padding: '28px 24px 60px'
+    padding: '24px 20px 60px'
   },
   headerCard: {
     backgroundColor: '#FFFFFF',
@@ -755,13 +843,22 @@ const styles = {
     fontSize: '13px',
     fontWeight: '800',
     cursor: 'pointer',
-    backgroundColor: 'transparent',
-    color: 'var(--color-text-muted)'
+    transition: 'all 0.15s ease'
   },
-  subnavTabActive: {
+  subnavTab1Active: {
     backgroundColor: '#FFF1F2',
     borderColor: '#FECDD3',
-    color: 'var(--color-primary)'
+    color: '#E11D48'
+  },
+  subnavTab2Inactive: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+    color: '#EA580C'
+  },
+  subnavTab3Inactive: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    color: '#D97706'
   },
   subnavTabDisabled: {
     display: 'inline-flex',
@@ -996,10 +1093,12 @@ const styles = {
     cursor: 'pointer'
   },
   tableWrapper: {
-    overflowX: 'auto'
+    width: '100%',
+    overflow: 'hidden'
   },
   table: {
     width: '100%',
+    tableLayout: 'fixed',
     borderCollapse: 'collapse',
     textAlign: 'left'
   },
@@ -1008,32 +1107,33 @@ const styles = {
     backgroundColor: '#F8FAFC'
   },
   th: {
-    padding: '14px 18px',
+    padding: '10px 10px',
     fontSize: '11px',
     fontWeight: '800',
     textTransform: 'uppercase',
-    letterSpacing: '0.6px',
-    color: 'var(--color-text-muted)',
-    whiteSpace: 'nowrap'
+    letterSpacing: '0.4px',
+    color: 'var(--color-text-muted)'
   },
   tableRow: {
     borderBottom: '1px solid #F1F5F9',
     transition: 'background-color 0.15s ease'
   },
   td: {
-    padding: '16px 18px',
-    fontSize: '13px',
-    verticalAlign: 'top'
+    padding: '10px 10px',
+    fontSize: '12px',
+    verticalAlign: 'top',
+    wordBreak: 'break-word',
+    overflowWrap: 'anywhere'
   },
   codRezervare: {
     fontWeight: '900',
     color: 'var(--color-primary)',
-    fontSize: '14px'
+    fontSize: '13px'
   },
   dataPlasare: {
     fontSize: '11px',
     color: 'var(--color-text-muted)',
-    marginTop: '3px'
+    marginTop: '2px'
   },
   clientNume: {
     fontWeight: '800',
@@ -1041,10 +1141,10 @@ const styles = {
     fontSize: '13px'
   },
   clientCompanie: {
-    fontSize: '12px',
+    fontSize: '11px',
     fontWeight: '600',
     color: 'var(--color-accent-orange)',
-    marginTop: '2px'
+    marginTop: '1px'
   },
   clientContact: {
     display: 'flex',
@@ -1052,53 +1152,47 @@ const styles = {
     gap: '2px',
     fontSize: '11px',
     color: 'var(--color-text-muted)',
-    marginTop: '4px'
+    marginTop: '3px'
+  },
+  clientEmailText: {
+    wordBreak: 'break-all',
+    fontSize: '11px',
+    color: 'var(--color-text-muted)'
   },
   perioadaBox: {
     display: 'flex',
     flexDirection: 'column',
     gap: '4px'
   },
-  perioadaRand: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    fontSize: '12px'
-  },
-  perioadaLabel: {
-    color: 'var(--color-text-muted)',
+  perioadaInterval: {
     fontSize: '11px',
-    fontWeight: '600',
-    width: '50px'
+    color: 'var(--color-text)',
+    lineHeight: 1.3
   },
-  perioadaValoare: {
+  zileBadge: {
+    marginLeft: '4px',
+    fontSize: '10px',
     fontWeight: '700',
-    color: 'var(--color-text)'
+    color: '#0284C7',
+    backgroundColor: '#E0F2FE',
+    padding: '1px 5px',
+    borderRadius: '4px'
   },
-  articoleList: {
+  articoleInline: {
     display: 'flex',
-    flexDirection: 'column',
+    flexWrap: 'wrap',
     gap: '4px',
-    maxWidth: '280px'
+    marginTop: '2px'
   },
-  articolRow: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: '6px',
-    fontSize: '12px'
-  },
-  articolDot: {
-    color: 'var(--color-accent-orange)',
-    fontWeight: '900'
-  },
-  articolNume: {
+  articolTag: {
+    fontSize: '10px',
     fontWeight: '700',
-    color: 'var(--color-text)'
-  },
-  articolMeta: {
-    color: 'var(--color-text-muted)',
-    fontSize: '11px',
-    whiteSpace: 'nowrap'
+    backgroundColor: '#FFF7ED',
+    border: '1px solid #FED7AA',
+    color: '#9A3412',
+    padding: '1px 5px',
+    borderRadius: '4px',
+    lineHeight: 1.2
   },
   faraArticole: {
     fontSize: '11px',
@@ -1108,7 +1202,7 @@ const styles = {
   chirieTotal: {
     fontWeight: '900',
     color: 'var(--color-text)',
-    fontSize: '14px'
+    fontSize: '13px'
   },
   garantieTotal: {
     fontSize: '11px',
@@ -1117,22 +1211,22 @@ const styles = {
   },
   statusBadge: {
     display: 'inline-block',
-    padding: '4px 10px',
+    padding: '3px 8px',
     borderRadius: 'var(--radius-full)',
     border: '1px solid',
-    fontSize: '11px',
-    fontWeight: '800',
-    whiteSpace: 'nowrap'
+    fontSize: '10px',
+    fontWeight: '800'
   },
   actionButtons: {
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: '6px'
+    gap: '4px'
   },
   detailsBtn: {
-    padding: '6px 10px',
-    fontSize: '12px',
+    padding: '5px 8px',
+    fontSize: '11px',
     fontWeight: '700',
     backgroundColor: '#F8FAFC',
     border: '1px solid #CBD5E1',
@@ -1141,8 +1235,8 @@ const styles = {
     cursor: 'pointer'
   },
   confirmBtn: {
-    padding: '6px 12px',
-    fontSize: '12px',
+    padding: '5px 9px',
+    fontSize: '11px',
     fontWeight: '800',
     backgroundColor: '#DCFCE7',
     border: '1.5px solid #86EFAC',
@@ -1151,8 +1245,8 @@ const styles = {
     cursor: 'pointer'
   },
   rejectBtn: {
-    padding: '6px 10px',
-    fontSize: '12px',
+    padding: '5px 8px',
+    fontSize: '11px',
     fontWeight: '800',
     backgroundColor: '#FEE2E2',
     border: '1.5px solid #FCA5A5',
@@ -1341,6 +1435,16 @@ const styles = {
     border: '1.5px solid var(--color-border)',
     borderRadius: 'var(--radius-md)',
     color: 'var(--color-text)',
+    cursor: 'pointer'
+  },
+  modalNavToDeskBtn: {
+    padding: '10px 18px',
+    fontSize: '13px',
+    fontWeight: '800',
+    backgroundColor: '#FFF7ED',
+    border: '1.5px solid #FDBA74',
+    borderRadius: 'var(--radius-md)',
+    color: '#EA580C',
     cursor: 'pointer'
   }
 }

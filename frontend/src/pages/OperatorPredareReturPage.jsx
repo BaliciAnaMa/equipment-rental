@@ -2,6 +2,16 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { rezervariApi } from '../api/client'
 
+// Grila oficială RentCam pentru constatare defecțiuni / accesorii lipsă
+const DEFECTE_CONSTATARE = [
+  { id: 'cablu_capac_card', label: 'Cablu / capac obiectiv / card memorie lipsă', procent: 10 },
+  { id: 'acumulator_incarcator', label: 'Acumulator sau încărcător original lipsă', procent: 20 },
+  { id: 'geanta_husa', label: 'Geantă / husă de transport lipsă sau deteriorată', procent: 15 },
+  { id: 'zgarieturi_carcasa', label: 'Zgârieturi superficiale carcasă / montură', procent: 15 },
+  { id: 'senzor_murdar', label: 'Senzor sau element optic murdar (necesită curățare)', procent: 10 },
+  { id: 'lovitura_mecanica', label: 'Lovitură mecanică / piesă fisurată (necesită service)', procent: 40 }
+]
+
 export default function OperatorPredareReturPage({ utilizatorCurent }) {
   const navigate = useNavigate()
 
@@ -86,14 +96,26 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
       const curent = prev[rezervareId] || {
         stareOptiune: 'intact',
         sumaRetinuta: 0,
-        observatii: ''
+        observatii: '',
+        defecteBifate: [],
+        ajustareManuala: ''
       }
 
       let nouaSuma = 0
+      let observatiiNoi = curent.observatii || ''
+
       if (optiune === 'total') {
         nouaSuma = Number(totalGarantie) || 0
       } else if (optiune === 'partial') {
-        nouaSuma = curent.sumaRetinuta > 0 ? curent.sumaRetinuta : Math.min(100, Number(totalGarantie) || 0)
+        // Dacă există deja defecte bifate, recalculăm pe baza lor, altfel 0
+        const bifate = curent.defecteBifate || []
+        const procentTotal = Math.min(100, bifate.reduce((acc, id) => {
+          const item = DEFECTE_CONSTATARE.find(d => d.id === id)
+          return acc + (item ? item.procent : 0)
+        }, 0))
+        nouaSuma = curent.ajustareManuala !== '' && !isNaN(Number(curent.ajustareManuala))
+          ? Number(curent.ajustareManuala)
+          : Math.min(Number(totalGarantie) || 0, Math.round(((Number(totalGarantie) || 0) * procentTotal) / 100))
       } else {
         nouaSuma = 0
       }
@@ -103,32 +125,116 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
         [rezervareId]: {
           ...curent,
           stareOptiune: optiune,
-          sumaRetinuta: nouaSuma
+          sumaRetinuta: nouaSuma,
+          observatii: observatiiNoi
         }
       }
     })
   }
 
-  // Schimbare sumă reținută la reținere parțială
-  const handleChangeSumaRetinuta = (rezervareId, valoare, totalGarantie) => {
-    const maxVal = Number(totalGarantie) || 0
+  // Toggle defect în grila de constatare
+  const handleToggleDefectConstatare = (rezervareId, defectId, totalGarantie) => {
+    setStareRetur((prev) => {
+      const curent = prev[rezervareId] || {
+        stareOptiune: 'partial',
+        sumaRetinuta: 0,
+        observatii: '',
+        defecteBifate: [],
+        ajustareManuala: ''
+      }
+
+      const vechiBifate = curent.defecteBifate || []
+      const dejaBifat = vechiBifate.includes(defectId)
+      const noiBifate = dejaBifat
+        ? vechiBifate.filter((id) => id !== defectId)
+        : [...vechiBifate, defectId]
+
+      // Calcul procent cumulat plafonat la 100%
+      const procentCumulat = Math.min(100, noiBifate.reduce((acc, id) => {
+        const item = DEFECTE_CONSTATARE.find((d) => d.id === id)
+        return acc + (item ? item.procent : 0)
+      }, 0))
+
+      const totGarantie = Number(totalGarantie) || 0
+      const sumaCalculataAutomat = Math.min(totGarantie, Math.round((totGarantie * procentCumulat) / 100))
+      const sumaFinala = curent.ajustareManuala !== '' && !isNaN(Number(curent.ajustareManuala))
+        ? Number(curent.ajustareManuala)
+        : sumaCalculataAutomat
+
+      // Generare listă de defecte pentru câmpul de observații
+      const numeDefecte = noiBifate.map((id) => {
+        const item = DEFECTE_CONSTATARE.find((d) => d.id === id)
+        return item ? `${item.label} (${item.procent}%)` : id
+      })
+
+      // Păstrăm eventualele detalii suplimentare introduse manual de operator
+      let detaliiManuale = ''
+      if (curent.observatii) {
+        const indexSep = curent.observatii.indexOf(' | Detalii: ')
+        if (indexSep !== -1) {
+          detaliiManuale = curent.observatii.substring(indexSep + 12)
+        } else if (!curent.observatii.startsWith('Defecțiuni constatate: ')) {
+          detaliiManuale = curent.observatii
+        }
+      }
+
+      let textObservatiiNou = ''
+      if (numeDefecte.length > 0) {
+        textObservatiiNou = `Defecțiuni constatate: ${numeDefecte.join('; ')}`
+        if (detaliiManuale && detaliiManuale.trim()) {
+          textObservatiiNou += ` | Detalii: ${detaliiManuale.trim()}`
+        }
+      } else if (detaliiManuale && detaliiManuale.trim()) {
+        textObservatiiNou = detaliiManuale.trim()
+      }
+
+      return {
+        ...prev,
+        [rezervareId]: {
+          ...curent,
+          defecteBifate: noiBifate,
+          sumaRetinuta: sumaFinala,
+          observatii: textObservatiiNou
+        }
+      }
+    })
+  }
+
+  // Schimbare ajustare manuală sumă
+  const handleAjustareManualaSuma = (rezervareId, valoare, totalGarantie) => {
+    const totGarantie = Number(totalGarantie) || 0
     let numVal = valoare === '' ? '' : Number(valoare)
     if (typeof numVal === 'number' && !isNaN(numVal)) {
       if (numVal < 0) numVal = 0
-      if (numVal > maxVal) numVal = maxVal
+      if (numVal > totGarantie) numVal = totGarantie
     }
 
     setStareRetur((prev) => {
       const curent = prev[rezervareId] || {
         stareOptiune: 'partial',
         sumaRetinuta: 0,
-        observatii: ''
+        observatii: '',
+        defecteBifate: [],
+        ajustareManuala: ''
       }
+
+      let sumaDeSalvat = numVal
+      if (numVal === '') {
+        // Dacă șterge valoarea manuală, revenim la calculul automat din checkbox-uri
+        const bifate = curent.defecteBifate || []
+        const procentTotal = Math.min(100, bifate.reduce((acc, id) => {
+          const item = DEFECTE_CONSTATARE.find((d) => d.id === id)
+          return acc + (item ? item.procent : 0)
+        }, 0))
+        sumaDeSalvat = Math.min(totGarantie, Math.round((totGarantie * procentTotal) / 100))
+      }
+
       return {
         ...prev,
         [rezervareId]: {
           ...curent,
-          sumaRetinuta: numVal
+          ajustareManuala: numVal,
+          sumaRetinuta: sumaDeSalvat
         }
       }
     })
@@ -288,29 +394,30 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
           </button>
         </div>
 
-        {/* Sub-navigație superioară între paginile de operator */}
+        {/* Sub-navigație superioară între paginile de operator (Progresie cromatică caldă) */}
         <div style={styles.subnavContainer}>
           <button
             onClick={() => navigate('/operator')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab1Inactive }}
             title="Navighează la Pagina 1: Rezervări & Validare"
           >
-            <span style={styles.tabStepNumber}>1</span>
-            <span>Rezervări & Validare</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FFE4E6', color: '#E11D48' }}>1</span>
+            <span>1. Rezervări & Validare</span>
           </button>
           <button
-            style={{ ...styles.subnavTab, ...styles.subnavTabActive }}
+            style={{ ...styles.subnavTab, ...styles.subnavTab2Active }}
+            title="Pagina curentă: Predare & Retur Ghișeu"
           >
-            <span style={styles.tabStepNumber}>2</span>
-            <span>Predare & Retur Ghișeu</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#EA580C', color: '#FFFFFF' }}>2</span>
+            <span>2. Predare & Retur Ghișeu</span>
           </button>
           <button
             onClick={() => navigate('/operator/stocuri')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab3Inactive }}
             title="Navighează la Pagina 3: Gestiune Stocuri & Serii"
           >
-            <span style={styles.tabStepNumber}>3</span>
-            <span>Gestiune Stocuri & Serii</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FEF3C7', color: '#D97706' }}>3</span>
+            <span>3. Gestiune Stocuri & Serii</span>
           </button>
         </div>
       </div>
@@ -676,11 +783,20 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                 const curentRetur = stareRetur[r.id] || {
                   stareOptiune: 'intact',
                   sumaRetinuta: 0,
-                  observatii: ''
+                  observatii: '',
+                  defecteBifate: [],
+                  ajustareManuala: ''
                 }
 
-                const { stareOptiune, sumaRetinuta, observatii } = curentRetur
+                const { stareOptiune, sumaRetinuta, observatii, defecteBifate = [], ajustareManuala = '' } = curentRetur
                 const totalGarantie = Number(r.total_garantie) || 0
+
+                // Calcul procent cumulat din defecte bifate
+                const procentCumulat = Math.min(100, defecteBifate.reduce((acc, id) => {
+                  const item = DEFECTE_CONSTATARE.find((d) => d.id === id)
+                  return acc + (item ? item.procent : 0)
+                }, 0))
+                const sumaCalculataAutomat = Math.min(totalGarantie, Math.round((totalGarantie * procentCumulat) / 100))
 
                 // Validare stare & observații (Complet & Intact este valid imediat!)
                 let esteValidRetur = true
@@ -693,8 +809,9 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                   const numRetinut = Number(sumaRetinuta)
                   const sumaValida = !isNaN(numRetinut) && numRetinut > 0 && numRetinut <= totalGarantie
                   const areObservatii = observatii && observatii.trim().length > 0
-                  sumaRetinutaCalculata = sumaValida ? numRetinut : 0
-                  if (!sumaValida || !areObservatii) {
+                  const areDefecteSauSuma = defecteBifate.length > 0 || sumaValida
+                  sumaRetinutaCalculata = sumaValida ? numRetinut : sumaCalculataAutomat
+                  if (!areDefecteSauSuma || sumaRetinutaCalculata <= 0 || !areObservatii) {
                     esteValidRetur = false
                   }
                 } else if (stareOptiune === 'total') {
@@ -838,37 +955,98 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                         </div>
                       </div>
 
-                      {/* Configurare Reținere Parțială */}
+                      {/* Configurare Reținere Parțială — Grilă Interactivă de Constatare */}
                       {stareOptiune === 'partial' && (
                         <div style={styles.partialFormBox}>
-                          <div style={styles.formRow}>
-                            <label style={styles.inputLabel}>
-                              Sumă reținută din garanție (lei): <span style={styles.requiredStar}>*</span>
-                            </label>
-                            <div style={styles.inputWithSuffix}>
-                              <input
-                                type="number"
-                                min="1"
-                                max={totalGarantie}
-                                value={sumaRetinuta}
-                                onChange={(e) => handleChangeSumaRetinuta(r.id, e.target.value, totalGarantie)}
-                                style={styles.numberInput}
-                              />
-                              <span style={styles.inputSuffix}>lei (max {totalGarantie})</span>
+                          <div style={styles.grilaHeader}>
+                            <span style={styles.grilaHeaderTitle}>📋 Grilă Constatare Defecțiuni & Accesorii Lipsă</span>
+                            <span style={styles.grilaHeaderBadge}>Calcul automat pe bază de procent din garanție</span>
+                          </div>
+
+                          {/* Checkbox-uri grilă defecte */}
+                          <div style={styles.defecteGrid}>
+                            {DEFECTE_CONSTATARE.map((defect) => {
+                              const esteBifat = defecteBifate.includes(defect.id)
+                              const valoareDefect = Math.round((totalGarantie * defect.procent) / 100)
+                              return (
+                                <div
+                                  key={defect.id}
+                                  onClick={() => handleToggleDefectConstatare(r.id, defect.id, totalGarantie)}
+                                  style={{
+                                    ...styles.defectCardItem,
+                                    ...(esteBifat ? styles.defectCardItemActive : {})
+                                  }}
+                                >
+                                  <div style={{
+                                    ...styles.defectCheckbox,
+                                    ...(esteBifat ? styles.defectCheckboxActive : {})
+                                  }}>
+                                    {esteBifat ? '✓' : ''}
+                                  </div>
+                                  <div style={styles.defectInfoCol}>
+                                    <span style={styles.defectLabel}>{defect.label}</span>
+                                    <span style={styles.defectValoareTag}>
+                                      +{defect.procent}% (~{valoareDefect} lei)
+                                    </span>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+
+                          {/* Sumar automat calculat în timp real */}
+                          <div style={styles.calculAutomatCard}>
+                            <div style={styles.calculRow}>
+                              <span>Procent cumulat aplicat:</span>
+                              <strong style={{ color: procentCumulat > 0 ? '#DC2626' : '#15803D' }}>
+                                {procentCumulat}% {procentCumulat >= 100 ? '(Plafonat la 100%)' : ''}
+                              </strong>
+                            </div>
+                            <div style={styles.calculRow}>
+                              <span>Suma calculată automat de reținut:</span>
+                              <strong style={{ color: '#DC2626', fontSize: '14px' }}>
+                                {sumaCalculataAutomat} lei
+                              </strong>
+                            </div>
+                            <div style={styles.calculRow}>
+                              <span>Garanție returnată clientului:</span>
+                              <strong style={{ color: '#15803D', fontSize: '14px' }}>
+                                {Math.max(0, totalGarantie - (ajustareManuala !== '' ? Number(ajustareManuala) : sumaCalculataAutomat))} lei
+                              </strong>
                             </div>
                           </div>
 
+                          {/* Observații și motiv */}
                           <div style={styles.formRow}>
                             <label style={styles.inputLabel}>
-                              Motiv / Detaliere piese lipsă sau daune: <span style={styles.requiredStar}>*</span>
+                              Constatare & detalii daune/lipsuri: <span style={styles.requiredStar}>*</span>
                             </label>
                             <input
                               type="text"
-                              placeholder="Ex: Lipsă capac obiectiv și acumulator secundar..."
+                              placeholder="Constatarea se completează automat din checkbox-uri; poți adăuga detalii aici..."
                               value={observatii}
                               onChange={(e) => handleChangeObservatiiRetur(r.id, e.target.value)}
                               style={styles.textInputRequired}
                             />
+                          </div>
+
+                          {/* Opțional: Ajustare manuală a sumei */}
+                          <div style={styles.ajustareManualaRow}>
+                            <label style={styles.inputLabelDimmed}>
+                              Ajustare manuală sumă reținută (opțional, doar pentru excepții):
+                            </label>
+                            <div style={styles.inputWithSuffix}>
+                              <input
+                                type="number"
+                                min="0"
+                                max={totalGarantie}
+                                placeholder={`Implicit: ${sumaCalculataAutomat}`}
+                                value={ajustareManuala}
+                                onChange={(e) => handleAjustareManualaSuma(r.id, e.target.value, totalGarantie)}
+                                style={styles.numberInput}
+                              />
+                              <span style={styles.inputSuffix}>lei (max {totalGarantie})</span>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -968,9 +1146,9 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
 
 const styles = {
   page: {
-    maxWidth: '1280px',
+    maxWidth: '1440px',
     margin: '0 auto',
-    padding: '28px 24px 64px 24px',
+    padding: '24px 20px 64px 20px',
     fontFamily: 'var(--font-family)'
   },
   headerCard: {
@@ -1055,16 +1233,25 @@ const styles = {
     borderRadius: 'var(--radius-md)',
     fontSize: '13px',
     fontWeight: '700',
-    backgroundColor: '#F8FAFC',
-    color: 'var(--color-text-muted)',
-    border: '1px solid var(--color-border)',
+    border: '1.5px solid transparent',
     cursor: 'pointer',
     transition: 'all var(--motion-fast)'
   },
-  subnavTabActive: {
-    backgroundColor: '#1C1917',
+  subnavTab1Inactive: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FECDD3',
+    color: '#E11D48'
+  },
+  subnavTab2Active: {
+    backgroundColor: '#EA580C',
+    borderColor: '#EA580C',
     color: '#FFFFFF',
-    borderColor: '#1C1917'
+    fontWeight: '800'
+  },
+  subnavTab3Inactive: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    color: '#D97706'
   },
   subnavTabDisabled: {
     display: 'inline-flex',
@@ -1769,10 +1956,117 @@ const styles = {
     backgroundColor: '#FFFBEB',
     border: '1.5px solid #FDE68A',
     borderRadius: 'var(--radius-md)',
-    padding: '12px 14px',
+    padding: '14px 16px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '10px'
+    gap: '12px'
+  },
+  grilaHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: '8px',
+    borderBottom: '1px solid #FDE68A',
+    flexWrap: 'wrap',
+    gap: '6px'
+  },
+  grilaHeaderTitle: {
+    fontSize: '13px',
+    fontWeight: '800',
+    color: '#92400E'
+  },
+  grilaHeaderBadge: {
+    fontSize: '11px',
+    fontWeight: '700',
+    color: '#B45309',
+    backgroundColor: '#FEF3C7',
+    padding: '2px 8px',
+    borderRadius: 'var(--radius-sm)'
+  },
+  defecteGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+    gap: '8px'
+  },
+  defectCardItem: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '10px',
+    padding: '8px 12px',
+    backgroundColor: '#FFFFFF',
+    border: '1.5px solid #FDE68A',
+    borderRadius: 'var(--radius-sm)',
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+    userSelect: 'none'
+  },
+  defectCardItemActive: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#F87171',
+    boxShadow: '0 1px 4px rgba(239, 68, 68, 0.15)'
+  },
+  defectCheckbox: {
+    width: '18px',
+    height: '18px',
+    borderRadius: '4px',
+    border: '1.5px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#FFFFFF',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '11px',
+    fontWeight: '900',
+    flexShrink: 0,
+    marginTop: '2px'
+  },
+  defectCheckboxActive: {
+    backgroundColor: '#EF4444',
+    borderColor: '#DC2626'
+  },
+  defectInfoCol: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px'
+  },
+  defectLabel: {
+    fontSize: '12px',
+    fontWeight: '700',
+    color: 'var(--color-text)',
+    lineHeight: 1.3
+  },
+  defectValoareTag: {
+    fontSize: '11px',
+    fontWeight: '800',
+    color: '#DC2626'
+  },
+  calculAutomatCard: {
+    backgroundColor: '#FFFFFF',
+    border: '1px solid #FED7AA',
+    borderRadius: 'var(--radius-sm)',
+    padding: '10px 14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+  calculRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    fontSize: '12px',
+    color: 'var(--color-text)'
+  },
+  ajustareManualaRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    paddingTop: '6px',
+    borderTop: '1px dashed #FDE68A'
+  },
+  inputLabelDimmed: {
+    fontSize: '11px',
+    fontWeight: '600',
+    color: 'var(--color-text-muted)'
   },
   totalFormBox: {
     backgroundColor: '#FEF2F2',

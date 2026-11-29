@@ -96,14 +96,42 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
     }
   }, [utilizatorCurent])
 
-  // Modificare valori în formularul inline
+  // Modificare valori în formularul inline cu plafonare strictă stoc_disponibil <= stoc_total
   const handleSchimbaCamp = (id, camp, valoare) => {
     setStareEditare((prev) => {
       const curent = prev[id] || {}
       let val = valoare
-      if (camp === 'stoc_total' || camp === 'stoc_disponibil') {
-        val = Math.max(0, parseInt(valoare, 10) || 0)
+      let stocTot = curent.stoc_total !== undefined ? curent.stoc_total : 0
+      let stocDisp = curent.stoc_disponibil !== undefined ? curent.stoc_disponibil : 0
+
+      if (camp === 'stoc_total') {
+        const nouTotal = Math.max(0, parseInt(valoare, 10) || 0)
+        stocTot = nouTotal
+        stocDisp = Math.min(stocDisp, nouTotal)
+        return {
+          ...prev,
+          [id]: {
+            ...curent,
+            stoc_total: stocTot,
+            stoc_disponibil: stocDisp,
+            modificat: true
+          }
+        }
       }
+
+      if (camp === 'stoc_disponibil') {
+        const nouDisp = Math.max(0, parseInt(valoare, 10) || 0)
+        stocDisp = Math.min(nouDisp, stocTot)
+        return {
+          ...prev,
+          [id]: {
+            ...curent,
+            stoc_disponibil: stocDisp,
+            modificat: true
+          }
+        }
+      }
+
       return {
         ...prev,
         [id]: {
@@ -115,20 +143,43 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
     })
   }
 
-  // Incrementare / decrementare rapidă
+  // Incrementare / decrementare rapidă cu respectare stoc_disponibil <= stoc_total
   const handleAjusteazaNumar = (id, camp, delta) => {
     setStareEditare((prev) => {
       const curent = prev[id] || {}
-      const valoareCurenta = curent[camp] !== undefined ? curent[camp] : 0
-      const nouaValoare = Math.max(0, valoareCurenta + delta)
-      return {
-        ...prev,
-        [id]: {
-          ...curent,
-          [camp]: nouaValoare,
-          modificat: true
+      let stocTot = curent.stoc_total !== undefined ? curent.stoc_total : 0
+      let stocDisp = curent.stoc_disponibil !== undefined ? curent.stoc_disponibil : 0
+
+      if (camp === 'stoc_total') {
+        const nouTotal = Math.max(0, stocTot + delta)
+        stocTot = nouTotal
+        // Dacă totalul scade sub disponibil, scădem și disponibilul
+        stocDisp = Math.min(stocDisp, nouTotal)
+        return {
+          ...prev,
+          [id]: {
+            ...curent,
+            stoc_total: stocTot,
+            stoc_disponibil: stocDisp,
+            modificat: true
+          }
         }
       }
+
+      if (camp === 'stoc_disponibil') {
+        // Nu permitem depășirea stocului total
+        const nouDisp = Math.min(stocTot, Math.max(0, stocDisp + delta))
+        return {
+          ...prev,
+          [id]: {
+            ...curent,
+            stoc_disponibil: nouDisp,
+            modificat: true
+          }
+        }
+      }
+
+      return prev
     })
   }
 
@@ -260,30 +311,30 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
           </button>
         </div>
 
-        {/* Sub-navigație activă între toate cele 3 pagini */}
+        {/* Sub-navigație activă între toate cele 3 pagini (Progresie cromatică caldă) */}
         <div style={styles.subnavContainer}>
           <button
             onClick={() => navigate('/operator')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab1Inactive }}
             title="Navighează la Pagina 1: Rezervări & Validare"
           >
-            <span style={styles.tabStepNumber}>1</span>
-            <span>Rezervări & Validare</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FFE4E6', color: '#E11D48' }}>1</span>
+            <span>1. Rezervări & Validare</span>
           </button>
           <button
             onClick={() => navigate('/operator/predare-retur')}
-            style={styles.subnavTab}
+            style={{ ...styles.subnavTab, ...styles.subnavTab2Inactive }}
             title="Navighează la Pagina 2: Predare & Retur Ghișeu"
           >
-            <span style={styles.tabStepNumber}>2</span>
-            <span>Predare & Retur Ghișeu</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#FFEDD5', color: '#EA580C' }}>2</span>
+            <span>2. Predare & Retur Ghișeu</span>
           </button>
           <button
-            style={{ ...styles.subnavTab, ...styles.subnavTabActive }}
+            style={{ ...styles.subnavTab, ...styles.subnavTab3Active }}
             title="Pagina curentă: Gestiune Stocuri & Serii"
           >
-            <span style={styles.tabStepNumber}>3</span>
-            <span>Gestiune Stocuri & Serii</span>
+            <span style={{ ...styles.tabStepNumber, backgroundColor: '#B45309', color: '#FFFFFF' }}>3</span>
+            <span>3. Gestiune Stocuri & Serii</span>
           </button>
         </div>
       </div>
@@ -498,14 +549,11 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
             <table style={styles.table}>
               <thead>
                 <tr style={styles.tableHeadRow}>
-                  <th style={styles.th}>Produs</th>
-                  <th style={styles.th}>Cod & Categorie</th>
-                  <th style={styles.th}>Garanție</th>
-                  <th style={styles.th}>Nivel Disponibilitate</th>
-                  <th style={{ ...styles.th, textAlign: 'center' }}>Stoc Disponibil</th>
-                  <th style={{ ...styles.th, textAlign: 'center' }}>Stoc Total</th>
-                  <th style={styles.th}>Status Operațional</th>
-                  <th style={{ ...styles.th, textAlign: 'right' }}>Acțiuni</th>
+                  <th style={styles.th}>Echipament</th>
+                  <th style={styles.th}>Garanție & Stoc</th>
+                  <th style={{ ...styles.th, textAlign: 'center' }}>Disponibil</th>
+                  <th style={{ ...styles.th, textAlign: 'center' }}>Total</th>
+                  <th style={{ ...styles.th, textAlign: 'right' }}>Status & Salvare</th>
                 </tr>
               </thead>
               <tbody>
@@ -547,7 +595,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
 
                   return (
                     <tr key={item.id} style={styles.tableRow}>
-                      {/* Imagine & Nume */}
+                      {/* 1. Echipament: Imagine + Nume + Cod + Categorie */}
                       <td style={styles.td}>
                         <div style={styles.productCell}>
                           <div style={styles.imageWrapper}>
@@ -564,151 +612,147 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
                               <span style={styles.noImgIcon}>📷</span>
                             )}
                           </div>
-                          <div>
+                          <div style={styles.productInfoBox}>
                             <div style={styles.productName}>{item.nume}</div>
-                            <div style={styles.productBrand}>Brand: {item.marca || 'Generic'}</div>
+                            <div style={styles.productMetaRow}>
+                              <span style={styles.codeBadge}>{item.cod_echipament || `EQ-${item.id}`}</span>
+                              <span style={styles.categoryText}>• {item.categorie}</span>
+                              {item.marca && <span style={styles.productBrand}>• {item.marca}</span>}
+                            </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Cod & Categorie */}
+                      {/* 2. Garanție & Stoc */}
                       <td style={styles.td}>
-                        <div style={styles.codeBadge}>{item.cod_echipament || `EQ-${item.id}`}</div>
-                        <div style={styles.categoryText}>{item.categorie}</div>
+                        <div style={styles.warrantyBox}>
+                          <div style={styles.warrantyText}>Garanție: {Number(item.garantie || 0)} lei</div>
+                          <div style={styles.progressContainer}>
+                            <div style={styles.progressTop}>
+                              <span style={{ ...styles.levelBadge, backgroundColor: badgeBg, color: badgeColor }}>
+                                {textNivel}
+                              </span>
+                              <span style={styles.progressQtyText}>
+                                {disp} / {total} buc. ({procent}%)
+                              </span>
+                            </div>
+                            <div style={styles.progressBarTrack}>
+                              <div
+                                style={{
+                                  ...styles.progressBarFill,
+                                  width: `${procent}%`,
+                                  backgroundColor: baraCuloare
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
                       </td>
 
-                      {/* Garanție */}
-                      <td style={styles.td}>
-                        <div style={styles.warrantyText}>{Number(item.garantie || 0)} lei</div>
-                      </td>
-
-                      {/* Bară vizuală de disponibilitate */}
-                      <td style={styles.td}>
-                        <div style={styles.progressContainer}>
-                          <div style={styles.progressTop}>
-                            <span style={{ ...styles.levelBadge, backgroundColor: badgeBg, color: badgeColor }}>
-                              {textNivel}
+                      {/* 3. Disponibil (Controale +/- cu span vizibil între butoane) */}
+                      <td style={{ ...styles.td, textAlign: 'center' }}>
+                        <div style={styles.controlBoxColumn}>
+                          <span style={styles.controlColumnLabel}>Disponibil</span>
+                          <div style={styles.counterWrapper}>
+                            <button
+                              type="button"
+                              onClick={() => handleAjusteazaNumar(item.id, 'stoc_disponibil', -1)}
+                              disabled={disp <= 0}
+                              style={{ ...styles.stepBtn, ...(disp <= 0 ? styles.stepBtnDisabled : {}) }}
+                              title="Scade stoc disponibil"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-[2rem] text-center font-bold text-slate-900 select-none" style={styles.counterValueSpan}>
+                              {disp}
                             </span>
-                            <span style={styles.progressPercent}>{procent}%</span>
+                            <button
+                              type="button"
+                              onClick={() => handleAjusteazaNumar(item.id, 'stoc_disponibil', 1)}
+                              disabled={disp >= total}
+                              style={{ ...styles.stepBtn, ...(disp >= total ? styles.stepBtnDisabled : {}) }}
+                              title={disp >= total ? 'Stocul disponibil nu poate depăși stocul total' : 'Crește stoc disponibil'}
+                            >
+                              +
+                            </button>
                           </div>
-                          <div style={styles.progressBarTrack}>
-                            <div
-                              style={{
-                                ...styles.progressBarFill,
-                                width: `${procent}%`,
-                                backgroundColor: baraCuloare
-                              }}
-                            />
+                        </div>
+                      </td>
+
+                      {/* 4. Total (Controale +/- cu span vizibil între butoane) */}
+                      <td style={{ ...styles.td, textAlign: 'center' }}>
+                        <div style={styles.controlBoxColumn}>
+                          <span style={styles.controlColumnLabel}>Total</span>
+                          <div style={styles.counterWrapper}>
+                            <button
+                              type="button"
+                              onClick={() => handleAjusteazaNumar(item.id, 'stoc_total', -1)}
+                              disabled={total <= 0}
+                              style={{ ...styles.stepBtn, ...(total <= 0 ? styles.stepBtnDisabled : {}) }}
+                              title="Scade stoc total"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-[2rem] text-center font-bold text-slate-900 select-none" style={styles.counterValueSpan}>
+                              {total}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleAjusteazaNumar(item.id, 'stoc_total', 1)}
+                              style={styles.stepBtn}
+                              title="Crește stoc total"
+                            >
+                              +
+                            </button>
                           </div>
                         </div>
                       </td>
 
-                      {/* Stoc Disponibil (Controale +/-) */}
-                      <td style={{ ...styles.td, textAlign: 'center' }}>
-                        <div style={styles.counterWrapper}>
-                          <button
-                            type="button"
-                            onClick={() => handleAjusteazaNumar(item.id, 'stoc_disponibil', -1)}
-                            disabled={disp <= 0}
-                            style={styles.stepBtn}
-                            title="Scade stoc disponibil"
-                          >
-                            −
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            value={disp}
-                            onChange={(e) => handleSchimbaCamp(item.id, 'stoc_disponibil', e.target.value)}
-                            style={styles.numberInput}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleAjusteazaNumar(item.id, 'stoc_disponibil', 1)}
-                            style={styles.stepBtn}
-                            title="Crește stoc disponibil"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Stoc Total (Controale +/-) */}
-                      <td style={{ ...styles.td, textAlign: 'center' }}>
-                        <div style={styles.counterWrapper}>
-                          <button
-                            type="button"
-                            onClick={() => handleAjusteazaNumar(item.id, 'stoc_total', -1)}
-                            disabled={total <= 0}
-                            style={styles.stepBtn}
-                            title="Scade stoc total"
-                          >
-                            −
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            value={total}
-                            onChange={(e) => handleSchimbaCamp(item.id, 'stoc_total', e.target.value)}
-                            style={styles.numberInput}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleAjusteazaNumar(item.id, 'stoc_total', 1)}
-                            style={styles.stepBtn}
-                            title="Crește stoc total"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Selector rapid status */}
-                      <td style={styles.td}>
-                        <select
-                          value={editat.status}
-                          onChange={(e) => handleSchimbaCamp(item.id, 'status', e.target.value)}
-                          style={{
-                            ...styles.statusSelect,
-                            backgroundColor:
-                              editat.status === 'disponibil'
-                                ? '#F0FDF4'
-                                : editat.status === 'mentenanta'
-                                ? '#FFFBEB'
-                                : '#FEF2F2',
-                            color:
-                              editat.status === 'disponibil'
-                                ? '#16A34A'
-                                : editat.status === 'mentenanta'
-                                ? '#D97706'
-                                : '#DC2626',
-                            borderColor:
-                              editat.status === 'disponibil'
-                                ? '#BBF7D0'
-                                : editat.status === 'mentenanta'
-                                ? '#FDE68A'
-                                : '#FECACA'
-                          }}
-                        >
-                          <option value="disponibil">🟢 Disponibil</option>
-                          <option value="mentenanta">🟠 Mentenanță / Service</option>
-                          <option value="indisponibil">🔴 Indisponibil</option>
-                        </select>
-                      </td>
-
-                      {/* Buton Salvează */}
+                      {/* 5. Status Operațional & Buton Salvare */}
                       <td style={{ ...styles.td, textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleSalveazaEchipament(item.id, item.nume)}
-                          disabled={!editat.modificat || editat.seSalveaza}
-                          style={{
-                            ...styles.saveBtn,
-                            ...(editat.modificat ? styles.saveBtnActive : styles.saveBtnDisabled)
-                          }}
-                        >
-                          {editat.seSalveaza ? 'Se salvează...' : editat.modificat ? '💾 Salvează' : 'Actualizat'}
-                        </button>
+                        <div style={styles.statusAndActionWrapper}>
+                          <select
+                            value={editat.status}
+                            onChange={(e) => handleSchimbaCamp(item.id, 'status', e.target.value)}
+                            style={{
+                              ...styles.statusSelect,
+                              backgroundColor:
+                                editat.status === 'disponibil'
+                                  ? '#F0FDF4'
+                                  : editat.status === 'mentenanta'
+                                  ? '#FFFBEB'
+                                  : '#FEF2F2',
+                              color:
+                                editat.status === 'disponibil'
+                                  ? '#16A34A'
+                                  : editat.status === 'mentenanta'
+                                  ? '#D97706'
+                                  : '#DC2626',
+                              borderColor:
+                                editat.status === 'disponibil'
+                                  ? '#BBF7D0'
+                                  : editat.status === 'mentenanta'
+                                  ? '#FDE68A'
+                                  : '#FECACA'
+                            }}
+                          >
+                            <option value="disponibil">🟢 Disponibil</option>
+                            <option value="mentenanta">🟠 Mentenanță</option>
+                            <option value="indisponibil">🔴 Indisponibil</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSalveazaEchipament(item.id, item.nume)}
+                            disabled={!editat.modificat || editat.seSalveaza}
+                            style={{
+                              ...styles.saveBtn,
+                              ...(editat.modificat ? styles.saveBtnActive : styles.saveBtnDisabled)
+                            }}
+                          >
+                            {editat.seSalveaza ? '...' : editat.modificat ? '💾 Salvează' : 'Actualizat'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -725,9 +769,9 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
 // Stiluri vizuale RentCam consecvente cu OperatorDashboardPage și OperatorPredareReturPage
 const styles = {
   page: {
-    maxWidth: '1280px',
+    maxWidth: '1440px',
     margin: '0 auto',
-    padding: '28px 24px 60px',
+    padding: '24px 20px 60px',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
     color: '#0F172A'
   },
@@ -813,17 +857,26 @@ const styles = {
     padding: '10px 18px',
     borderRadius: '8px',
     fontSize: '13px',
-    fontWeight: '600',
-    border: '1px solid #E2E8F0',
-    backgroundColor: '#FFFFFF',
-    color: '#475569',
+    fontWeight: '700',
+    border: '1.5px solid transparent',
     cursor: 'pointer',
     transition: 'all 0.15s ease'
   },
-  subnavTabActive: {
-    backgroundColor: '#0F172A',
+  subnavTab1Inactive: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FECDD3',
+    color: '#E11D48'
+  },
+  subnavTab2Inactive: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+    color: '#EA580C'
+  },
+  subnavTab3Active: {
+    backgroundColor: '#D97706',
+    borderColor: '#B45309',
     color: '#FFFFFF',
-    borderColor: '#0F172A'
+    fontWeight: '800'
   },
   tabStepNumber: {
     display: 'inline-flex',
@@ -1193,6 +1246,7 @@ const styles = {
   },
   table: {
     width: '100%',
+    tableLayout: 'auto',
     borderCollapse: 'collapse',
     textAlign: 'left'
   },
@@ -1201,31 +1255,44 @@ const styles = {
     borderBottom: '1px solid #E2E8F0'
   },
   th: {
-    padding: '12px 18px',
-    fontSize: '12px',
-    fontWeight: '700',
+    padding: '10px 12px',
+    fontSize: '11px',
+    fontWeight: '800',
     color: '#475569',
     textTransform: 'uppercase',
-    letterSpacing: '0.04em'
+    letterSpacing: '0.04em',
+    whiteSpace: 'nowrap'
   },
   tableRow: {
     borderBottom: '1px solid #F1F5F9',
     transition: 'background-color 0.1s ease'
   },
   td: {
-    padding: '16px 18px',
+    padding: '10px 12px',
     fontSize: '13px',
     verticalAlign: 'middle'
   },
   productCell: {
     display: 'flex',
     alignItems: 'center',
-    gap: '14px',
-    minWidth: '220px'
+    gap: '12px',
+    maxWidth: '320px'
+  },
+  productInfoBox: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
+    minWidth: 0
+  },
+  productMetaRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    flexWrap: 'wrap'
   },
   imageWrapper: {
-    width: '48px',
-    height: '48px',
+    width: '44px',
+    height: '44px',
     borderRadius: '8px',
     backgroundColor: '#F1F5F9',
     overflow: 'hidden',
@@ -1241,57 +1308,68 @@ const styles = {
     objectFit: 'cover'
   },
   noImgIcon: {
-    fontSize: '20px',
+    fontSize: '18px',
     color: '#94A3B8'
   },
   productName: {
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
-    marginBottom: '2px',
+    fontSize: '13px',
     lineHeight: 1.3
   },
   productBrand: {
-    fontSize: '12px',
+    fontSize: '11px',
     color: '#64748B'
   },
   codeBadge: {
     display: 'inline-block',
-    fontSize: '11px',
-    fontWeight: '700',
+    fontSize: '10px',
+    fontWeight: '800',
     color: '#0F172A',
     backgroundColor: '#F1F5F9',
-    padding: '2px 8px',
+    padding: '2px 6px',
     borderRadius: '4px',
-    marginBottom: '4px',
     border: '1px solid #E2E8F0'
   },
   categoryText: {
-    fontSize: '12px',
-    color: '#64748B'
+    fontSize: '11px',
+    color: '#64748B',
+    fontWeight: '600'
+  },
+  warrantyBox: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px'
   },
   warrantyText: {
-    fontWeight: '600',
-    color: '#0F172A'
+    fontWeight: '700',
+    fontSize: '12px',
+    color: '#334155',
+    whiteSpace: 'nowrap'
   },
   progressContainer: {
-    minWidth: '130px'
+    minWidth: '140px',
+    maxWidth: '220px'
   },
   progressTop: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: '6px'
+    marginBottom: '4px',
+    gap: '6px'
   },
   levelBadge: {
     fontSize: '10px',
     fontWeight: '700',
     padding: '2px 6px',
-    borderRadius: '4px'
+    borderRadius: '4px',
+    whiteSpace: 'nowrap'
   },
-  progressPercent: {
+  progressQtyText: {
     fontSize: '11px',
-    fontWeight: '700',
-    color: '#64748B'
+    fontWeight: '800',
+    color: '#0F172A',
+    whiteSpace: 'nowrap'
   },
   progressBarTrack: {
     width: '100%',
@@ -1305,14 +1383,36 @@ const styles = {
     borderRadius: '9999px',
     transition: 'width 0.2s ease'
   },
+  controlBoxColumn: {
+    display: 'inline-flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '4px'
+  },
+  controlColumnLabel: {
+    fontSize: '10px',
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: '0.5px',
+    color: '#64748B'
+  },
   counterWrapper: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '4px',
     backgroundColor: '#F8FAFC',
-    border: '1px solid #CBD5E1',
+    border: '1.5px solid #CBD5E1',
     borderRadius: '8px',
-    padding: '2px 4px'
+    padding: '2px 6px'
+  },
+  counterValueSpan: {
+    minWidth: '2rem',
+    textAlign: 'center',
+    fontWeight: '800',
+    fontSize: '13px',
+    color: '#0F172A',
+    userSelect: 'none',
+    opacity: 1
   },
   stepBtn: {
     width: '24px',
@@ -1321,40 +1421,45 @@ const styles = {
     border: '1px solid #CBD5E1',
     backgroundColor: '#FFFFFF',
     fontSize: '14px',
-    fontWeight: '700',
-    color: '#334155',
+    fontWeight: '800',
+    color: '#1E293B',
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
   },
-  numberInput: {
-    width: '42px',
-    border: 'none',
-    backgroundColor: 'transparent',
-    textAlign: 'center',
-    fontSize: '13px',
-    fontWeight: '700',
-    color: '#0F172A',
-    outline: 'none'
+  stepBtnDisabled: {
+    backgroundColor: '#F1F5F9',
+    color: '#94A3B8',
+    borderColor: '#E2E8F0',
+    cursor: 'not-allowed'
+  },
+  statusAndActionWrapper: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: '8px',
+    whiteSpace: 'nowrap'
   },
   statusSelect: {
-    padding: '6px 10px',
+    padding: '6px 8px',
     borderRadius: '8px',
     border: '1px solid',
     fontSize: '12px',
     fontWeight: '700',
     outline: 'none',
-    cursor: 'pointer'
+    cursor: 'pointer',
+    whiteSpace: 'nowrap'
   },
   saveBtn: {
-    padding: '7px 14px',
+    padding: '7px 12px',
     borderRadius: '8px',
     fontSize: '12px',
-    fontWeight: '700',
+    fontWeight: '800',
     cursor: 'pointer',
     transition: 'all 0.15s ease',
-    border: '1px solid transparent'
+    border: '1px solid transparent',
+    whiteSpace: 'nowrap'
   },
   saveBtnActive: {
     backgroundColor: '#2563EB',
