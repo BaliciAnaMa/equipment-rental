@@ -113,6 +113,23 @@ export default function LoginPage({ onLoginSuccess }) {
     }
   }
 
+  // Buton rapid Demo Administrator conectat la API backend cu contul de admin din MySQL
+  const handleDemoAdmin = async () => {
+    setMesaj('')
+    setSeIncarca(true)
+    try {
+      const raspuns = await authApi.login('admin@administrator.ro', 'parola123')
+      const utilizator = raspuns.utilizator
+      seteazaUtilizatorCurent(utilizator)
+      if (onLoginSuccess) onLoginSuccess(utilizator)
+      redirectioneazaDupaRol(utilizator)
+    } catch (err) {
+      setMesaj(err.message || 'Eroare la autentificarea contului de administrator demo.')
+    } finally {
+      setSeIncarca(false)
+    }
+  }
+
   return (
     <div style={styles.pageWrapper}>
       <div style={styles.card}>
@@ -217,20 +234,13 @@ export default function LoginPage({ onLoginSuccess }) {
           <button type="submit" className="btn-primary" style={styles.submitBtn} disabled={seIncarca}>
             {seIncarca ? 'Se procesează...' : (tabActiv === 'login' ? 'Intră în cont' : 'Finalizează contul')}
           </button>
-
-          {/* Notă discretă despre detecția automată a rolurilor interne */}
-          <div style={styles.domainNoticeBox}>
-            <span style={styles.domainNoticeIcon}>ℹ️</span>
-            <div style={styles.domainNoticeText}>
-              <strong>Roluri interne RentCam:</strong> Adresele <code>@rentcam.ro/.com</code> sunt alocate automat ca <strong>Operator Ghișeu</strong>, iar <code>@administrator.ro/.com</code> ca <strong>Administrator</strong>. Toate celelalte domenii sunt configurate ca <strong>Client</strong>.
-            </div>
-          </div>
         </form>
 
-        {/* Buton rapid Demo Client */}
+        {/* Butoane rapide de acces demonstrativ */}
         <div style={styles.demoSection}>
           <div style={styles.demoTitle}>Acces Rapid Demonstrativ (MySQL)</div>
           <div style={styles.demoButtonsGrid}>
+            {/* 1. Client Demo */}
             <button
               type="button"
               onClick={handleDemoClient}
@@ -244,6 +254,7 @@ export default function LoginPage({ onLoginSuccess }) {
               </div>
             </button>
 
+            {/* 2. Operator Demo */}
             <button
               type="button"
               onClick={handleDemoOperator}
@@ -260,6 +271,26 @@ export default function LoginPage({ onLoginSuccess }) {
                   Demo Operator Ghișeu (RentCam)
                 </div>
                 <div style={styles.demoBtnEmail}>operator@rentcam.ro • Parola: parola123</div>
+              </div>
+            </button>
+
+            {/* 3. Administrator Demo */}
+            <button
+              type="button"
+              onClick={handleDemoAdmin}
+              style={{
+                ...styles.demoBtn,
+                background: '#F5F3FF',
+                borderColor: '#DDD6FE'
+              }}
+              disabled={seIncarca}
+            >
+              <span style={styles.demoBtnIcon}>🛡️</span>
+              <div>
+                <div style={{ ...styles.demoBtnName, color: '#6D28D9' }}>
+                  Demo Administrator (RentCam Suite)
+                </div>
+                <div style={styles.demoBtnEmail}>admin@administrator.ro • Parola: parola123</div>
               </div>
             </button>
           </div>
@@ -298,50 +329,52 @@ const styles = {
     borderRadius: '12px',
     background: 'var(--color-primary-gradient)',
     color: '#FFFFFF',
-    fontSize: '22px',
     fontWeight: '900',
-    marginBottom: '14px',
-    boxShadow: '0 4px 14px rgba(225, 29, 72, 0.3)'
+    fontSize: '20px',
+    letterSpacing: '1px',
+    margin: '0 auto 12px'
   },
   title: {
-    fontSize: '22px',
-    fontWeight: '900',
+    fontSize: '24px',
+    fontWeight: '800',
     color: 'var(--color-text)',
     marginBottom: '6px'
   },
   subtitle: {
     fontSize: '13px',
     color: 'var(--color-text-muted)',
-    lineHeight: 1.45
+    lineHeight: 1.5,
+    margin: 0
   },
   tabsNav: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    display: 'flex',
     gap: '8px',
-    background: '#FFF7ED',
+    background: 'var(--color-surface)',
     padding: '4px',
     borderRadius: 'var(--radius-md)',
     marginBottom: '20px'
   },
   tabBtn: {
-    border: 'none',
-    boxShadow: 'none',
-    background: 'transparent',
-    color: 'var(--color-text-muted)',
-    padding: '8px 12px',
-    borderRadius: 'var(--radius-sm)',
+    flex: 1,
+    padding: '10px 14px',
     fontSize: '13px',
-    fontWeight: '800'
+    fontWeight: '700',
+    color: 'var(--color-text-muted)',
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 'var(--radius-sm)',
+    cursor: 'pointer',
+    transition: 'all var(--motion-fast)'
   },
   tabBtnActive: {
     background: '#FFFFFF',
-    color: 'var(--color-primary)',
-    boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+    color: 'var(--color-text)',
+    boxShadow: 'var(--shadow-subtle)'
   },
   form: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '14px'
+    gap: '16px'
   },
   formGroup: {
     display: 'flex',
@@ -349,34 +382,34 @@ const styles = {
     gap: '6px'
   },
   label: {
-    fontSize: '13px',
-    fontWeight: '800',
-    color: 'var(--color-text)'
+    fontSize: '12px',
+    fontWeight: '700',
+    color: 'var(--color-text-muted)'
   },
   submitBtn: {
     width: '100%',
     padding: '12px',
-    marginTop: '6px',
     fontSize: '14px',
-    fontWeight: '800'
+    fontWeight: '800',
+    marginTop: '6px'
   },
   errorBanner: {
-    backgroundColor: '#FFE4E6',
-    border: '1.5px solid #FDA4AF',
-    color: '#E11D48',
+    background: '#FEF2F2',
+    border: '1px solid #FECACA',
+    color: '#DC2626',
     padding: '10px 14px',
     borderRadius: 'var(--radius-md)',
-    fontSize: '13px',
+    fontSize: '12px',
     fontWeight: '700',
     marginBottom: '16px'
   },
   demoSection: {
     marginTop: '28px',
     paddingTop: '20px',
-    borderTop: '1.5px dashed var(--color-border)'
+    borderTop: '1px solid var(--color-border)'
   },
   demoTitle: {
-    fontSize: '12px',
+    fontSize: '11px',
     fontWeight: '800',
     textTransform: 'uppercase',
     letterSpacing: '0.8px',
@@ -415,24 +448,5 @@ const styles = {
     fontSize: '11px',
     color: 'var(--color-text-muted)',
     fontWeight: '600'
-  },
-  domainNoticeBox: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '8px',
-    backgroundColor: '#F8FAFC',
-    border: '1px solid #E2E8F0',
-    borderRadius: 'var(--radius-md)',
-    padding: '10px 12px',
-    marginTop: '6px'
-  },
-  domainNoticeIcon: {
-    fontSize: '14px',
-    lineHeight: 1.2
-  },
-  domainNoticeText: {
-    fontSize: '11px',
-    color: '#64748B',
-    lineHeight: 1.4
   }
 }
