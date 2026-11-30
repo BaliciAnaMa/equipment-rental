@@ -149,3 +149,48 @@ export const rezervariApi = {
     });
   }
 };
+
+// Servicii API: Administrare RentCam (Admin Dashboard)
+export const adminApi = {
+  async creeazaEchipament(dateEchipament) {
+    return await cerereApi('/admin/echipamente', {
+      method: 'POST',
+      body: JSON.stringify(dateEchipament)
+    });
+  },
+
+  async actualizeazaEchipament(id, dateEchipament) {
+    return await cerereApi(`/admin/echipamente/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(dateEchipament)
+    });
+  },
+
+  async stergeEchipament(id) {
+    return await cerereApi(`/admin/echipamente/${id}`, {
+      method: 'DELETE'
+    });
+  },
+
+  async creeazaCategorie(dateCategorie) {
+    return await cerereApi('/admin/categorii', {
+      method: 'POST',
+      body: JSON.stringify(dateCategorie)
+    });
+  },
+
+  async listaUtilizatori() {
+    return await cerereApi('/admin/utilizatori');
+  },
+
+  async schimbaRolUtilizator(id, rol) {
+    return await cerereApi(`/admin/utilizatori/${id}/rol`, {
+      method: 'PATCH',
+      body: JSON.stringify({ rol })
+    });
+  },
+
+  async obtineRapoarte() {
+    return await cerereApi('/admin/rapoarte');
+  }
+};

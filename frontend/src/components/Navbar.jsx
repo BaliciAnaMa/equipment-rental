@@ -1,6 +1,6 @@
 // frontend/src/components/Navbar.jsx — Bara de navigație principală RentCam
 import React, { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { logoutUtilizator } from '../data/utilizatoriDemo'
 import { numarProduseCos, golesteCos, NUME_EVENIMENT_COS } from '../data/cosDemo'
 
@@ -45,6 +45,7 @@ function obtineEtichetaUtilizator(user) {
 
 export default function Navbar({ utilizatorCurent, onLogout }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [numarArticoleCos, setNumarArticoleCos] = useState(0)
 
   // Ascultă actualizările coșului din localStorage
@@ -103,14 +104,26 @@ export default function Navbar({ utilizatorCurent, onLogout }) {
 
           {/* Link Panou Ghișeu (operator) sau Panou Admin (admin) */}
           {utilizatorCurent && utilizatorCurent.rol === 'operator' && (
-            <Link to="/operator" style={styles.operatorNavLink}>
+            <Link
+              to="/operator"
+              style={{
+                ...styles.operatorNavLink,
+                ...(location.pathname.startsWith('/operator') ? styles.operatorNavLinkActive : {})
+              }}
+            >
               <span style={styles.operatorIcon}>📋</span>
               <span>Panou Ghișeu</span>
             </Link>
           )}
 
           {utilizatorCurent && utilizatorCurent.rol === 'admin' && (
-            <Link to="/operator" style={styles.operatorNavLink}>
+            <Link
+              to="/admin"
+              style={{
+                ...styles.operatorNavLink,
+                ...(location.pathname.startsWith('/admin') ? styles.operatorNavLinkActive : {})
+              }}
+            >
               <span style={styles.operatorIcon}>⚙️</span>
               <span>Panou Admin</span>
             </Link>
@@ -244,6 +257,11 @@ const styles = {
     padding: '6px 12px',
     borderRadius: 'var(--radius-full)',
     transition: 'all var(--motion-fast)'
+  },
+  operatorNavLinkActive: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#F87171',
+    boxShadow: '0 0 0 1px #F87171, 0 2px 4px rgba(225, 29, 72, 0.15)'
   },
   operatorIcon: {
     fontSize: '14px'

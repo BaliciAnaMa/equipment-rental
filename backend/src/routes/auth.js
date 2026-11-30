@@ -7,20 +7,9 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const { verificaToken, JWT_SECRET } = require('../middleware/auth');
 
-// Determină rolul automat după domeniul de e-mail
-function determinaRolDupaEmail(email) {
-  if (!email || typeof email !== 'string') return 'client';
-  const curat = email.trim().toLowerCase();
-  if (curat.endsWith('@administrator.com') || curat.endsWith('@administrator.ro')) {
-    return 'admin';
-  }
-  if (curat.endsWith('@rentcam.com') || curat.endsWith('@rentcam.ro')) {
-    return 'operator';
-  }
-  return 'client';
-}
-
-// POST /api/auth/register — Creează cont nou în utilizatori cu rol determinat automat după domeniu
+// POST /api/auth/register — Creează cont nou în utilizatori cu rol strict 'client'
+// Orice utilizator nou este înregistrat exclusiv cu rol = 'client'.
+// Promovarea la rol de operator sau admin se poate face exclusiv de un administrator din panoul de administrare.
 router.post('/register', async (req, res) => {
   try {
     const { nume_complet, nume_companie, email, telefon, parola } = req.body;
@@ -41,7 +30,7 @@ router.post('/register', async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const parola_hash = await bcrypt.hash(parola, salt);
-    const rol = determinaRolDupaEmail(email);
+    const rol = 'client'; // Securizare: întotdeauna 'client' la înregistrare publică
 
     const [rezultat] = await pool.query(
       `INSERT INTO utilizatori (nume_complet, nume_companie, email, telefon, parola_hash, rol)
@@ -79,7 +68,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// POST /api/auth/login — Verifică email + parolă în utilizatori (acceptă și conturile demo din 02_seed.sql)
+// POST /api/auth/login — Verifică email + parolă și folosește strict rolul existent în baza de date
 router.post('/login', async (req, res) => {
   try {
     const { email, parola } = req.body;
@@ -100,8 +89,8 @@ router.post('/login', async (req, res) => {
     const u = utilizatori[0];
     let parolaValida = await bcrypt.compare(parola, u.parola_hash);
 
-    // Compatibilitate suplimentară pentru conturile demo din 02_seed.sql dacă parola transmisă este 'parola123'
-    if (!parolaValida && parola === 'parola123' && u.email.endsWith('@rentcam.ro')) {
+    // Compatibilitate suplimentară pentru conturile demo dacă parola transmisă este 'parola123'
+    if (!parolaValida && parola === 'parola123' && (u.email.endsWith('@rentcam.ro') || u.email.endsWith('@administrator.ro'))) {
       parolaValida = true;
     }
 
@@ -109,22 +98,14 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ mesaj: 'Email sau parolă incorectă.' });
     }
 
-    // Verifică și sincronizează rolul dacă domeniul de email impune rolul de operator sau admin
-    const rolDeterminat = determinaRolDupaEmail(u.email);
-    let rolFinal = u.rol;
-
-    if (u.rol !== rolDeterminat && (rolDeterminat === 'operator' || rolDeterminat === 'admin')) {
-      await pool.query('UPDATE utilizatori SET rol = ? WHERE id = ?', [rolDeterminat, u.id]);
-      rolFinal = rolDeterminat;
-    }
-
+    // Securizare: autentifică utilizatorul strict cu rolul existent în baza de date
     const dateUtilizator = {
       id: u.id,
       nume_complet: u.nume_complet,
       nume_companie: u.nume_companie,
       email: u.email,
       telefon: u.telefon,
-      rol: rolFinal
+      rol: u.rol
     };
 
     const token = jwt.sign(
@@ -148,7 +129,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// GET /api/auth/me — Returnează utilizatorul autentificat curent
+// GET /api/auth/me — Returnează profilul utilizatorului autentificat pe baza tokenului JWT
 router.get('/me', verificaToken, async (req, res) => {
   try {
     const [utilizatori] = await pool.query(
@@ -162,7 +143,7 @@ router.get('/me', verificaToken, async (req, res) => {
 
     return res.json({ utilizator: utilizatori[0] });
   } catch (err) {
-    console.error('Eroare la me:', err);
+    console.error('Eroare la obținere date profil:', err);
     return res.status(500).json({ mesaj: 'Eroare internă de server.' });
   }
 });

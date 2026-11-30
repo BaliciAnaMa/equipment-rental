@@ -7,6 +7,7 @@ const cors = require('cors');
 const authRoutes = require('./routes/auth');
 const echipamenteRoutes = require('./routes/echipamente');
 const rezervariRoutes = require('./routes/rezervari');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -24,6 +25,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/echipamente', echipamenteRoutes);
 app.use('/api/rezervari', rezervariRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Endpoint de sănătate
 app.get('/api/health', (req, res) => {
