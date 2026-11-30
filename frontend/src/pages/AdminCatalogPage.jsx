@@ -33,6 +33,8 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
     imagine_url: ''
   });
   const [seSalveazaEchipament, setSeSalveazaEchipament] = useState(false);
+  const [seIncarcaImagineS3, setSeIncarcaImagineS3] = useState(false);
+  const [eroareUploadS3, setEroareUploadS3] = useState('');
 
   // Modal Categorie Nouă
   const [modalCategorieDeschis, setModalCategorieDeschis] = useState(false);
@@ -111,6 +113,46 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
       imagine_url: item.imagine_url || ''
     });
     setModalEchipamentDeschis(true);
+  };
+
+  // Handler pentru upload imagine în Object Storage S3
+  const handleUploadImagineS3 = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    setEroareUploadS3('');
+
+    // Validare client-side tip imagine
+    const tipuriAcceptate = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    if (!tipuriAcceptate.includes(file.type)) {
+      setEroareUploadS3('Sunt permise doar fișiere imagine reale (JPEG, PNG, WebP, AVIF).');
+      return;
+    }
+
+    // Validare client-side max 5 MB
+    const MAX_MB = 5;
+    if (file.size > MAX_MB * 1024 * 1024) {
+      setEroareUploadS3(`Fișierul depășește limita maximă de ${MAX_MB} MB.`);
+      return;
+    }
+
+    try {
+      setSeIncarcaImagineS3(true);
+      const res = await adminApi.incarcaImagine(file, 'echipamente');
+      if (res && res.url) {
+        setFormEchipament((prev) => ({
+          ...prev,
+          imagine_url: res.url
+        }));
+      }
+    } catch (err) {
+      console.error('Eroare la upload imagine în S3:', err);
+      setEroareUploadS3(err.message || 'Nu s-a putut încărca imaginea în S3.');
+    } finally {
+      setSeIncarcaImagineS3(false);
+      // Reset input value pentru a permite reselectarea aceluiași fișier
+      e.target.value = '';
+    }
   };
 
   // Salvare echipament
@@ -391,11 +433,18 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
                               style={styles.thumbnailImg}
                               onError={(e) => {
                                 e.target.onerror = null;
-                                e.target.src = 'https://placehold.co/40x40/f1f5f9/64748b?text=Cam';
+                                e.target.style.display = 'none';
+                                if (e.target.parentNode) {
+                                  e.target.parentNode.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+                                }
                               }}
                             />
                           ) : (
-                            <span style={{ fontSize: '18px' }}>📷</span>
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2">
+                              <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                              <polyline points="21 15 16 10 5 21"></polyline>
+                            </svg>
                           )}
                         </div>
                       </td>
@@ -644,23 +693,74 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
                   />
                 </div>
 
-                {/* URL Imagine */}
+                {/* URL Imagine & Upload S3 */}
                 <div style={{ ...styles.formGroup, gridColumn: 'span 2' }}>
                   <label style={styles.label}>
-                    URL Imagine (sau cale internă)
-                    <span style={styles.tipText}>Pregătit pentru stocare locală sau AWS S3</span>
+                    Fotografie Echipament (Object Storage S3)
+                    <span style={styles.tipText}>Salvare automată în S3 cu thumbnail WebP optimizat</span>
                   </label>
+
+                  {/* Zonă dedicată de Upload S3 */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    background: '#F8FAFC',
+                    border: '1.5px dashed #CBD5E1',
+                    borderRadius: 'var(--radius-md, 8px)',
+                    marginBottom: '10px'
+                  }}>
+                    <input
+                      type="file"
+                      id="upload-s3-input"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      onChange={handleUploadImagineS3}
+                      disabled={seIncarcaImagineS3}
+                      style={{ display: 'none' }}
+                    />
+                    <label
+                      htmlFor="upload-s3-input"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '8px 16px',
+                        background: seIncarcaImagineS3 ? '#94A3B8' : '#0F172A',
+                        color: '#FFFFFF',
+                        borderRadius: 'var(--radius-md, 6px)',
+                        fontSize: '13px',
+                        fontWeight: '700',
+                        cursor: seIncarcaImagineS3 ? 'not-allowed' : 'pointer',
+                        transition: 'background 0.2s'
+                      }}
+                    >
+                      {seIncarcaImagineS3 ? '⏳ Se încarcă în S3...' : '📁 Încarcă fișier foto (max 5 MB)'}
+                    </label>
+                    <span style={{ fontSize: '12px', color: '#64748B' }}>
+                      {seIncarcaImagineS3
+                        ? 'Se generează thumbnail WebP și se urcă în MinIO/S3...'
+                        : 'Formate acceptate: JPEG, PNG, WebP, AVIF'}
+                    </span>
+                  </div>
+
+                  {eroareUploadS3 && (
+                    <div style={{ color: '#DC2626', fontSize: '12px', fontWeight: '600', marginBottom: '8px' }}>
+                      ⚠️ {eroareUploadS3}
+                    </div>
+                  )}
+
                   <input
                     type="text"
                     value={formEchipament.imagine_url}
                     onChange={(e) => setFormEchipament({ ...formEchipament, imagine_url: e.target.value })}
-                    placeholder="/imagini/echipamente/model.jpg sau https://s3.amazonaws.com/..."
+                    placeholder="http://localhost:9000/rentcam-media/echipamente/... sau URL extern"
                     style={styles.input}
                   />
 
                   {formEchipament.imagine_url && (
                     <div style={styles.imagePreviewRow}>
-                      <span style={{ fontSize: '12px', color: '#64748B' }}>Previzualizare:</span>
+                      <span style={{ fontSize: '12px', color: '#64748B', fontWeight: '600' }}>Previzualizare S3:</span>
                       <img
                         src={formEchipament.imagine_url}
                         alt="Preview echipament"

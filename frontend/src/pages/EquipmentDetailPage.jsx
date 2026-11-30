@@ -43,6 +43,7 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
             pretWeekend: Number(item.pret_weekend),
             pretSaptamana: Number(item.pret_7_zile),
             garantie: Number(item.garantie),
+            imagine_url: item.imagine_url || (demoItem ? demoItem.imagine_url : null),
             descriereScurta: item.descriere || (demoItem ? demoItem.descriereScurta : ''),
             descriereLunga: demoItem ? demoItem.descriereLunga : item.descriere,
             specificatii: demoItem ? demoItem.specificatii : [
@@ -155,6 +156,32 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
               <span style={styles.availableBadge}>
                 ● {echipament.disponibile} unități disponibile în depozit
               </span>
+            </div>
+
+            {/* Fotografie principală din S3 */}
+            <div style={styles.detailImageBox}>
+              {echipament.imagine_url ? (
+                <img
+                  src={echipament.imagine_url}
+                  alt={echipament.nume}
+                  style={styles.detailImage}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.style.display = 'none';
+                    if (e.target.parentNode) {
+                      e.target.parentNode.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94A3B8;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg></div>';
+                    }
+                  }}
+                />
+              ) : (
+                <div style={styles.detailImagePlaceholder}>
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8">
+                    <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </div>
+              )}
             </div>
 
             <h1 style={styles.equipmentTitle}>{echipament.nume}</h1>
@@ -322,6 +349,32 @@ const styles = {
     borderRadius: 'var(--radius-xl)',
     padding: '32px',
     boxShadow: 'var(--shadow-card)'
+  },
+  detailImageBox: {
+    width: '100%',
+    height: '320px',
+    borderRadius: 'var(--radius-lg, 12px)',
+    overflow: 'hidden',
+    background: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    marginBottom: '20px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  detailImage: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+    background: '#0F172A'
+  },
+  detailImagePlaceholder: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
+    color: '#94A3B8'
   },
   badgesRow: {
     display: 'flex',

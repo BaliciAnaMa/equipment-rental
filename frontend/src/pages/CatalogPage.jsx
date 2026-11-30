@@ -49,6 +49,7 @@ export default function CatalogPage({ utilizatorCurent }) {
               pretWeekend: Number(item.pret_weekend),
               pretSaptamana: Number(item.pret_7_zile),
               garantie: Number(item.garantie),
+              imagine_url: item.imagine_url || (demoItem ? demoItem.imagine_url : null),
               descriereScurta: item.descriere || (demoItem ? demoItem.descriereScurta : ''),
               descriereLunga: demoItem ? demoItem.descriereLunga : item.descriere,
               accesoriiIncluse: demoItem ? demoItem.accesoriiIncluse : ['Acumulator inclus', 'Geantă transport']
@@ -122,41 +123,101 @@ export default function CatalogPage({ utilizatorCurent }) {
     <div style={styles.container}>
       {/* Hero Banner cald - Rubin / Mahon / Portocaliu */}
       <section style={styles.heroBanner}>
-        <div style={styles.heroContent}>
-          <div style={styles.heroPill}>
-            <span>⚡</span> Ridicare expres din hub în 15 minute
-          </div>
-          <h1 style={styles.heroTitle}>
-            Echipamente Cinema & Foto <br />
-            <span style={styles.heroHighlight}>Pentru Creatorii Independenți</span>
-          </h1>
-          <p style={styles.heroDescription}>
-            Camere full-frame, obiective premium, lumini de studio și kit-uri audio complete. 
-            Curățate, verificate și gata de producție cu accesorii incluse.
-          </p>
-
-          {/* Căutare rapidă direct în Hero */}
-          <div style={styles.searchBox}>
-            <span style={styles.searchIcon}>🔍</span>
-            <input
-              type="text"
-              placeholder="Caută cameră, obiectiv, microfon sau kit..."
-              value={cautareText}
-              onChange={(e) => setCautareText(e.target.value)}
-              style={styles.searchInput}
-            />
-          </div>
-
-          {/* Beneficii cheie */}
-          <div style={styles.benefitsRow}>
-            <div style={styles.benefitItem}>
-              <span>✨</span> Pachet Weekend: Vineri 16:00 – Luni 11:00 la preț promo
+        <div style={styles.heroLayout}>
+          <div style={styles.heroContent}>
+            <div style={styles.heroPill}>
+              <span>⚡</span> Ridicare expres din hub în 15 minute
             </div>
-            <div style={styles.benefitItem}>
-              <span>🛡️</span> Garanție returnabilă rapid la verificare
+            <h1 style={styles.heroTitle}>
+              Echipamente Cinema & Foto <br />
+              <span style={styles.heroHighlight}>Pentru Creatorii Independenți</span>
+            </h1>
+            <p style={styles.heroDescription}>
+              Camere full-frame, obiective premium, lumini de studio și kit-uri audio complete. 
+              Curățate, verificate și gata de producție cu accesorii incluse.
+            </p>
+
+            {/* Căutare rapidă direct în Hero */}
+            <div style={styles.searchBox}>
+              <span style={styles.searchIcon}>🔍</span>
+              <input
+                type="text"
+                placeholder="Caută cameră, obiectiv, microfon sau kit..."
+                value={cautareText}
+                onChange={(e) => setCautareText(e.target.value)}
+                style={styles.searchInput}
+              />
             </div>
-            <div style={styles.benefitItem}>
-              <span>🎒</span> Genți de transport și acumulatori de rezervă incluși
+
+            {/* Beneficii cheie */}
+            <div style={styles.benefitsRow}>
+              <div style={styles.benefitItem}>
+                <span>✨</span> Pachet Weekend: Vineri 16:00 – Luni 11:00 la preț promo
+              </div>
+              <div style={styles.benefitItem}>
+                <span>🛡️</span> Garanție returnabilă rapid la verificare
+              </div>
+              <div style={styles.benefitItem}>
+                <span>🎒</span> Genți de transport și acumulatori de rezervă incluși
+              </div>
+            </div>
+          </div>
+
+          {/* Carduri Hero Showcase în dreapta sus conectate la produse reale din catalog / S3 */}
+          <div style={styles.heroShowcase}>
+            <div style={styles.heroShowcaseHeader}>
+              <span style={styles.heroShowcaseBadge}>⭐ TOP RECOMANDATE</span>
+              <span style={styles.heroShowcaseSub}>Disponibile imediat</span>
+            </div>
+            <div style={styles.heroCardsCol}>
+              {(listaEchipamente.slice(0, 3)).map((item) => {
+                const s3DemoUrl = item.cod_echipament === 'eq_fx3'
+                  ? 'http://localhost:9000/rentcam-media/echipamente/demo-sony-fx3.webp'
+                  : item.cod_echipament === 'eq_r5c'
+                  ? 'http://localhost:9000/rentcam-media/echipamente/demo-canon-r5c.webp'
+                  : item.cod_echipament === 'eq_aputure_300d'
+                  ? 'http://localhost:9000/rentcam-media/echipamente/demo-aputure-300d.webp'
+                  : null;
+                const imagineAfisata = item.imagine_url || s3DemoUrl;
+
+                return (
+                  <Link
+                    key={item.id}
+                    to={`/equipment/${item.id}`}
+                    style={styles.heroProductCard}
+                  >
+                    <div style={styles.heroProductThumbBox}>
+                      {imagineAfisata ? (
+                        <img
+                          src={imagineAfisata}
+                          alt={item.nume}
+                          style={styles.heroProductThumbImg}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.style.display = 'none';
+                            if (e.target.parentNode) {
+                              e.target.parentNode.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FDBA74" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+                            }
+                          }}
+                        />
+                      ) : (
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FDBA74" stroke-width="2">
+                          <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                          <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                      )}
+                    </div>
+                    <div style={styles.heroProductDetails}>
+                      <div style={styles.heroProductName}>{item.nume}</div>
+                      <div style={styles.heroProductPrice}>
+                        <strong>{item.pretZi} lei</strong> / zi • <span style={{ color: '#86EFAC' }}>● {item.disponibile} disp.</span>
+                      </div>
+                    </div>
+                    <span style={styles.heroProductArrow}>→</span>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -261,6 +322,34 @@ export default function CatalogPage({ utilizatorCurent }) {
                   </span>
                 </div>
 
+                {/* Fotografie produs / thumbnail */}
+                <Link to={`/equipment/${echipament.id}`} style={styles.cardMediaLink}>
+                  <div style={styles.cardMediaBox}>
+                    {echipament.imagine_url ? (
+                      <img
+                        src={echipament.imagine_url}
+                        alt={echipament.nume}
+                        style={styles.cardMediaImg}
+                        onError={(e) => {
+                          e.target.onerror = null;
+                          e.target.style.display = 'none';
+                          if (e.target.parentNode) {
+                            e.target.parentNode.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94A3B8;"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg></div>';
+                          }
+                        }}
+                      />
+                    ) : (
+                      <div style={styles.cardMediaPlaceholder}>
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8">
+                          <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                          <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                      </div>
+                    )}
+                  </div>
+                </Link>
+
                 {/* Titlu cu link spre pagina de detalii */}
                 <Link to={`/equipment/${echipament.id}`} style={styles.cardTitleLink}>
                   <h3 style={styles.cardTitle}>{echipament.nume}</h3>
@@ -337,14 +426,135 @@ const styles = {
     background: 'linear-gradient(135deg, #2C1316 0%, #581C1C 55%, #9A3412 100%)',
     border: '1.5px solid #78350F',
     borderRadius: 'var(--radius-xl)',
-    padding: '40px 32px',
+    padding: '36px 32px',
     color: '#FFFDF9',
     boxShadow: '0 16px 36px -10px rgba(88, 28, 28, 0.45)',
     position: 'relative',
     overflow: 'hidden'
   },
+  heroLayout: {
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '32px',
+    flexWrap: 'wrap'
+  },
+  heroShowcase: {
+    background: 'rgba(28, 10, 12, 0.65)',
+    border: '1px solid rgba(251, 146, 60, 0.3)',
+    borderRadius: 'var(--radius-lg, 12px)',
+    padding: '16px',
+    minWidth: '290px',
+    maxWidth: '340px',
+    backdropFilter: 'blur(8px)',
+    flex: '1'
+  },
+  heroShowcaseHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: '12px'
+  },
+  heroShowcaseBadge: {
+    fontSize: '11px',
+    fontWeight: '800',
+    color: '#FDBA74',
+    letterSpacing: '0.5px'
+  },
+  heroShowcaseSub: {
+    fontSize: '11px',
+    color: '#FED7AA',
+    opacity: 0.85
+  },
+  heroCardsCol: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
+  heroProductCard: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '8px 10px',
+    background: 'rgba(255, 255, 255, 0.08)',
+    border: '1px solid rgba(255, 255, 255, 0.12)',
+    borderRadius: '8px',
+    textDecoration: 'none',
+    color: 'inherit',
+    transition: 'all 0.2s ease'
+  },
+  heroProductThumbBox: {
+    width: '44px',
+    height: '44px',
+    borderRadius: '6px',
+    background: '#1E293B',
+    overflow: 'hidden',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0
+  },
+  heroProductThumbImg: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover'
+  },
+  heroProductDetails: {
+    flex: 1,
+    minWidth: 0
+  },
+  heroProductName: {
+    fontSize: '13px',
+    fontWeight: '700',
+    color: '#FFFFFF',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+  heroProductPrice: {
+    fontSize: '11px',
+    color: '#FED7AA',
+    marginTop: '2px'
+  },
+  heroProductArrow: {
+    color: '#F97316',
+    fontWeight: '800',
+    fontSize: '14px'
+  },
+  cardMediaLink: {
+    textDecoration: 'none',
+    display: 'block',
+    marginBottom: '12px'
+  },
+  cardMediaBox: {
+    width: '100%',
+    height: '180px',
+    borderRadius: 'var(--radius-lg, 12px)',
+    overflow: 'hidden',
+    background: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  cardMediaImg: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    transition: 'transform 0.3s ease'
+  },
+  cardMediaPlaceholder: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
+    color: '#94A3B8'
+  },
   heroContent: {
-    maxWidth: '780px'
+    maxWidth: '680px',
+    flex: '1.4'
   },
   heroPill: {
     display: 'inline-flex',

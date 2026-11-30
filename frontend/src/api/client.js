@@ -192,5 +192,35 @@ export const adminApi = {
 
   async obtineRapoarte() {
     return await cerereApi('/admin/rapoarte');
+  },
+
+  async incarcaImagine(file, folder = 'echipamente') {
+    const formData = new FormData();
+    formData.append('imagine', file);
+    if (folder) {
+      formData.append('folder', folder);
+    }
+
+    const token = obtineToken();
+    const headers = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const raspuns = await fetch(`${API_BASE_URL}/admin/upload-imagine`, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+
+    const date = await raspuns.json().catch(() => ({}));
+    if (!raspuns.ok) {
+      const eroare = new Error(date.mesaj || `Eroare încărcare imagine HTTP ${raspuns.status}`);
+      eroare.status = raspuns.status;
+      eroare.date = date;
+      throw eroare;
+    }
+
+    return date;
   }
 };

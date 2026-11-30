@@ -3,8 +3,18 @@
 // Protejate cu middleware de autentificare JWT + verificare rol === 'admin'
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const pool = require('../db');
 const { verificaToken } = require('../middleware/auth');
+const { uploadImageWithThumbnail } = require('../services/s3Storage');
+
+// Configurare Multer în memorie cu limită de 5 MB
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5 MB
+  }
+});
 
 // Middleware strict pentru rol admin
 function verificaRolAdmin(req, res, next) {
@@ -18,6 +28,39 @@ function verificaRolAdmin(req, res, next) {
 
 // Aplică verificarea de token și rol de admin pe toate rutele din acest router
 router.use(verificaToken, verificaRolAdmin);
+
+// ==========================================
+// 0. UPLOAD IMAGINI ÎN S3 CU GENERARE THUMBNAIL
+// ==========================================
+
+// POST /api/admin/upload-imagine — Upload imagine în memorie, procesare Magic Bytes + Sharp, salvare în S3
+router.post('/upload-imagine', upload.single('imagine'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ mesaj: 'Niciun fișier nu a fost trimis pentru încărcare.' });
+    }
+
+    const { buffer, originalname, mimetype } = req.file;
+    const folder = req.body.folder || 'echipamente';
+
+    const rezultat = await uploadImageWithThumbnail({
+      buffer,
+      originalname,
+      mimetype,
+      folder
+    });
+
+    return res.status(200).json({
+      mesaj: 'Imaginea și thumbnail-ul au fost încărcate cu succes în Object Storage S3.',
+      ...rezultat
+    });
+  } catch (err) {
+    console.error('Eroare la încărcarea imaginii în S3:', err.message);
+    return res.status(400).json({
+      mesaj: err.message || 'Eroare la procesarea și încărcarea imaginii.'
+    });
+  }
+});
 
 // ==========================================
 // 1. GESTIUNE ECHIPAMENTE & CATEGORII
@@ -49,6 +92,13 @@ router.post('/echipamente', async (req, res) => {
     const brandFinal = (brand || marca || '').trim();
     const descriereFinal = descriere !== undefined ? String(descriere).trim() : '';
     const imgFinal = imagine_url ? String(imagine_url).trim() : null;
+
+    // Respinge orice imagine_url care începe cu data: (base64) conform cerinței stricte
+    if (imgFinal && imgFinal.startsWith('data:')) {
+      return res.status(400).json({
+        mesaj: 'Imaginile base64 (data:) sunt strict interzise în baza de date. Te rugăm să încarci imaginea prin Object Storage S3.'
+      });
+    }
 
     // Categorie: poate veni ca text sau se poate rezolva din categorie_id
     let categorieFinal = (categorie || '').trim();
@@ -165,6 +215,13 @@ router.put('/echipamente/:id', async (req, res) => {
       : vechi.marca;
     const descriereFinal = descriere !== undefined ? String(descriere).trim() : vechi.descriere;
     const imgFinal = imagine_url !== undefined ? (imagine_url ? String(imagine_url).trim() : null) : vechi.imagine_url;
+
+    // Respinge orice imagine_url care începe cu data: (base64) conform cerinței stricte
+    if (imgFinal && imgFinal.startsWith('data:')) {
+      return res.status(400).json({
+        mesaj: 'Imaginile base64 (data:) sunt strict interzise în baza de date. Te rugăm să încarci imaginea prin Object Storage S3.'
+      });
+    }
 
     let categorieFinal = categorie !== undefined ? String(categorie).trim() : vechi.categorie;
     if (categorie_id && (!categorie || !categorie.trim())) {

@@ -8,6 +8,7 @@ const authRoutes = require('./routes/auth');
 const echipamenteRoutes = require('./routes/echipamente');
 const rezervariRoutes = require('./routes/rezervari');
 const adminRoutes = require('./routes/admin');
+const { ensureBucketExists } = require('./services/s3Storage');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -33,6 +34,12 @@ app.get('/api/health', (req, res) => {
 });
 
 // Pornire server
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
   console.log(`RentCam Backend API rulează pe http://localhost:${PORT}`);
+  // Asigură inițializarea bucket-ului S3 și politica de acces la pornire
+  try {
+    await ensureBucketExists();
+  } catch (err) {
+    console.error('Eroare la inițializarea S3 la startup:', err.message);
+  }
 });
