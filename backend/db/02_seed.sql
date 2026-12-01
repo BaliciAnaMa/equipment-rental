@@ -3,14 +3,14 @@
 
 SET NAMES utf8mb4;
 
--- 1. Utilizatori demo (parole demo bcrypt corespunzătoare 'parola123' sau hash placeholder standard)
+-- 1. Utilizatori demo (parole demo bcrypt corespunzătoare 'parola123')
 -- client: Andrei Ionescu (Studio Nord)
 -- operator: Operator Ghiseu (RentCam Dispatch)
 -- admin: Admin Sistem (RentCam Admin)
-INSERT INTO `utilizatori` (`id`, `nume_complet`, `nume_companie`, `email`, `telefon`, `parola_hash`, `rol`, `creat_la`) VALUES
-(1, 'Andrei Ionescu', 'Studio Nord', 'client@rentcam.ro', '+40 722 000 111', '$2b$10$wE/qM2Oiq383jGskN4W.3ONmNnUu7wLgL7F1hO97g2gK1pA4XyP4S', 'client', NOW()),
-(2, 'Operator Ghiseu', 'RentCam SRL', 'operator@rentcam.ro', '+40 722 000 222', '$2b$10$wE/qM2Oiq383jGskN4W.3ONmNnUu7wLgL7F1hO97g2gK1pA4XyP4S', 'operator', NOW()),
-(3, 'Admin Sistem', 'RentCam SRL', 'admin@rentcam.ro', '+40 722 000 333', '$2b$10$wE/qM2Oiq383jGskN4W.3ONmNnUu7wLgL7F1hO97g2gK1pA4XyP4S', 'admin', NOW());
+INSERT INTO `utilizatori` (`id`, `nume_complet`, `nume_companie`, `email`, `telefon`, `parola_hash`, `rol`, `aprobat`, `creat_la`) VALUES
+(1, 'Andrei Ionescu', 'Studio Nord', 'client@studionord.ro', '+40 722 000 111', '$2a$10$VsLF7HAFtH.LOz7HlNgs0.wiBQXdLBHdJ7F8ZclGTtFybKUF.W0b2', 'client', 1, NOW()),
+(2, 'Operator Ghiseu', 'RentCam SRL', 'operator@rentcam.ro', '+40 722 000 222', '$2a$10$VsLF7HAFtH.LOz7HlNgs0.wiBQXdLBHdJ7F8ZclGTtFybKUF.W0b2', 'operator', 1, NOW()),
+(3, 'Admin Sistem', 'RentCam SRL', 'admin@rentcam.ro', '+40 722 000 333', '$2a$10$VsLF7HAFtH.LOz7HlNgs0.wiBQXdLBHdJ7F8ZclGTtFybKUF.W0b2', 'admin', 1, NOW());
 
 -- 2. Catalog echipamente foto/video/audio (preluat din frontend/src/data/echipamenteDemo.js)
 INSERT INTO `echipamente` (`id`, `cod_echipament`, `nume`, `categorie`, `marca`, `descriere`, `imagine_url`, `pret_1_zi`, `pret_weekend`, `pret_7_zile`, `garantie`, `stoc_total`, `stoc_disponibil`, `status`) VALUES

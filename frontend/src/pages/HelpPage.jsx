@@ -283,7 +283,7 @@ export default function HelpPage() {
           <div style={styles.sectionHeadingBox}>
             <h2 style={styles.sectionTitle}>Întrebări Frecvente (FAQ)</h2>
             <p style={styles.sectionSubtitle}>
-              Răspunsuri prompte la cele mai comune întrebări adresate de comunitatea cineaștilor și fotografilor RentCam.
+              Răspunsuri prompte la cele mai comune întrebări adresate de comunitatea creatorilor de conținut și echipelor de producție RentCam.
             </p>
           </div>
 

@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { verificaToken } = require('../middleware/auth');
+const { calculeazaReputatieClient, obtineReputatiiPentruUtilizatori } = require('../services/reputatieService');
 
 // Toate rutele de rezervări necesită autentificare
 router.use(verificaToken);
@@ -69,10 +70,20 @@ router.get('/toate', verificaRolOperator, async (req, res) => {
       mapArticole[a.rezervare_id].push(a);
     }
 
-    const rezultat = rezervari.map((r) => ({
-      ...r,
-      articole: mapArticole[r.id] || []
-    }));
+    const reputatiiMap = await obtineReputatiiPentruUtilizatori(rezervari.map((r) => r.utilizator_id));
+
+    const rezultat = rezervari.map((r) => {
+      const rep = reputatiiMap[r.utilizator_id] || {};
+      return {
+        ...r,
+        articole: mapArticole[r.id] || [],
+        reputatie: rep.reputatie || 'nou',
+        motiv_blacklist: rep.motiv_blacklist || null,
+        nr_returnate: rep.nr_returnate || 0,
+        nr_anulate: rep.nr_anulate || 0,
+        nr_daune: rep.nr_daune || 0
+      };
+    });
 
     return res.json({ rezervari: rezultat });
   } catch (err) {
@@ -219,10 +230,20 @@ router.get('/mele', async (req, res) => {
       mapArticole[a.rezervare_id].push(a);
     }
 
-    const rezultat = rezervari.map((r) => ({
-      ...r,
-      articole: mapArticole[r.id] || []
-    }));
+    const reputatiiMap = await obtineReputatiiPentruUtilizatori(rezervari.map((r) => r.utilizator_id));
+
+    const rezultat = rezervari.map((r) => {
+      const rep = reputatiiMap[r.utilizator_id] || {};
+      return {
+        ...r,
+        articole: mapArticole[r.id] || [],
+        reputatie: rep.reputatie || 'nou',
+        motiv_blacklist: rep.motiv_blacklist || null,
+        nr_returnate: rep.nr_returnate || 0,
+        nr_anulate: rep.nr_anulate || 0,
+        nr_daune: rep.nr_daune || 0
+      };
+    });
 
     return res.json({ rezervari: rezultat });
   } catch (err) {
@@ -231,32 +252,79 @@ router.get('/mele', async (req, res) => {
   }
 });
 
-// POST /api/rezervari — primește articole din coș, date, observatii; scade stoc_disponibil într-o tranzacție
+// Helper validare strictă format dată calendaristică YYYY-MM-DD
+function esteDataValida(str) {
+  if (!str || typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+// POST /api/rezervari — primește articole din coș, date, observatii; validează datele și suprapunerile pe interval
 router.post('/', async (req, res) => {
   const connection = await pool.getConnection();
   try {
     const utilizatorId = req.utilizator.id;
-    const { articole, data_ridicare, data_predare, observatii } = req.body;
+    const { articole, data_ridicare, data_predare, data_start, data_end, observatii } = req.body;
 
     if (!Array.isArray(articole) || articole.length === 0) {
       connection.release();
       return res.status(400).json({ mesaj: 'Coșul de rezervare este gol.' });
     }
 
-    if (!data_ridicare || !data_predare) {
+    const dataRidicareStr = String(data_ridicare || data_start || '').trim();
+    const dataPredareStr = String(data_predare || data_end || '').trim();
+
+    if (!dataRidicareStr || !dataPredareStr) {
       connection.release();
       return res.status(400).json({ mesaj: 'Data de ridicare și data de predare sunt obligatorii.' });
     }
 
+    if (!esteDataValida(dataRidicareStr) || !esteDataValida(dataPredareStr)) {
+      connection.release();
+      return res.status(400).json({ mesaj: 'Formatul datelor este invalid. Folosește formatul YYYY-MM-DD.' });
+    }
+
     await connection.beginTransaction();
+
+    // Verificare reputație client: clienții în Blacklist sunt blocați
+    const reputatieClient = await calculeazaReputatieClient(utilizatorId, connection);
+    if (reputatieClient.reputatie === 'blacklist') {
+      await connection.rollback();
+      connection.release();
+      return res.status(403).json({
+        mesaj: 'Contul tău este restricționat (Blacklist) din cauza istoricului de avarii majore sau anulări repetate. Te rugăm să contactezi ghișeul RentCam Sibiu.'
+      });
+    }
+
+    const [[{ azi }]] = await connection.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS azi");
+
+    if (dataRidicareStr < azi) {
+      await connection.rollback();
+      connection.release();
+      return res.status(400).json({
+        mesaj: 'Data de început a închirierii nu poate fi în trecut.'
+      });
+    }
+
+    if (dataPredareStr <= dataRidicareStr) {
+      await connection.rollback();
+      connection.release();
+      return res.status(400).json({
+        mesaj: 'Data de sfârșit (predare) trebuie să fie strict după data de început (ridicare).'
+      });
+    }
 
     let totalChirie = 0;
     let totalGarantie = 0;
     const articoleDeInserat = [];
+    const cantitateCerutaPerEchipament = {};
 
     for (const art of articole) {
       const cantitate = parseInt(art.cantitate || 1, 10);
-      if (cantitate <= 0) {
+      if (isNaN(cantitate) || cantitate <= 0) {
         await connection.rollback();
         connection.release();
         return res.status(400).json({ mesaj: 'Cantitatea trebuie să fie cel puțin 1.' });
@@ -290,11 +358,45 @@ router.post('/', async (req, res) => {
 
       const eq = echipamente[0];
 
-      if (eq.stoc_disponibil < cantitate || eq.status === 'indisponibil') {
+      if (eq.status !== 'disponibil') {
         await connection.rollback();
         connection.release();
         return res.status(400).json({
-          mesaj: `Stoc insuficient pentru "${eq.nume}". Disponibil: ${eq.stoc_disponibil}, solicitat: ${cantitate}.`
+          mesaj: `Echipamentul "${eq.nume}" nu este disponibil pentru închiriere (status: ${eq.status}).`
+        });
+      }
+
+      const totalCerutPanaAcum = (cantitateCerutaPerEchipament[eq.id] || 0) + cantitate;
+      cantitateCerutaPerEchipament[eq.id] = totalCerutPanaAcum;
+
+      // Verificare suprapuneri rezervări active pe intervalul [dataRidicareStr, dataPredareStr]
+      const [[overlapRow]] = await connection.query(
+        `SELECT COALESCE(SUM(ar.cantitate), 0) AS cantitate_rezervata
+         FROM articole_rezervare ar
+         JOIN rezervari r ON ar.rezervare_id = r.id
+         WHERE ar.echipament_id = ?
+           AND r.status IN ('in_asteptare', 'confirmata', 'predata')
+           AND r.data_ridicare < ?
+           AND r.data_predare > ?`,
+        [eq.id, dataPredareStr, dataRidicareStr]
+      );
+
+      const cantitateRezervataInterval = Number(overlapRow.cantitate_rezervata || 0);
+      const stocDisponibilInterval = Math.max(0, Number(eq.stoc_total) - cantitateRezervataInterval);
+
+      if (stocDisponibilInterval < totalCerutPanaAcum) {
+        await connection.rollback();
+        connection.release();
+        return res.status(400).json({
+          mesaj: `Stoc insuficient pentru "${eq.nume}" în perioada ${dataRidicareStr} – ${dataPredareStr}. Disponibil pe interval: ${stocDisponibilInterval}, solicitat: ${totalCerutPanaAcum}.`
+        });
+      }
+
+      if (dataRidicareStr === azi && Number(eq.stoc_disponibil) < totalCerutPanaAcum) {
+        await connection.rollback();
+        connection.release();
+        return res.status(400).json({
+          mesaj: `Stoc curent insuficient pentru "${eq.nume}" astăzi. Disponibil: ${eq.stoc_disponibil}, solicitat: ${totalCerutPanaAcum}.`
         });
       }
 
@@ -311,14 +413,14 @@ router.post('/', async (req, res) => {
       totalChirie += Number(pretUnitar) * cantitate;
       totalGarantie += Number(garantieUnitara) * cantitate;
 
-      // Scădem stoc_disponibil
-      const nouStoc = eq.stoc_disponibil - cantitate;
-      const nouStatus = nouStoc === 0 ? 'indisponibil' : eq.status;
-
-      await connection.query(
-        'UPDATE echipamente SET stoc_disponibil = ?, status = ? WHERE id = ?',
-        [nouStoc, nouStatus, eq.id]
-      );
+      // Scădem stoc_disponibil doar dacă ridicarea este astăzi (păstrând statusul operațional 'disponibil')
+      if (dataRidicareStr === azi) {
+        const nouStoc = Math.max(0, Number(eq.stoc_disponibil) - cantitate);
+        await connection.query(
+          'UPDATE echipamente SET stoc_disponibil = ? WHERE id = ?',
+          [nouStoc, eq.id]
+        );
+      }
 
       articoleDeInserat.push({
         echipament_id: eq.id,
@@ -335,7 +437,7 @@ router.post('/', async (req, res) => {
     const [rezultatRezervare] = await connection.query(
       `INSERT INTO rezervari (cod_rezervare, utilizator_id, data_ridicare, data_predare, observatii, total_chirie, total_garantie, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'in_asteptare')`,
-      [codUnic, utilizatorId, data_ridicare, data_predare, observatii || null, totalChirie, totalGarantie]
+      [codUnic, utilizatorId, dataRidicareStr, dataPredareStr, observatii || null, totalChirie, totalGarantie]
     );
 
     const rezervareId = rezultatRezervare.insertId;
@@ -351,6 +453,32 @@ router.post('/', async (req, res) => {
     await connection.commit();
     connection.release();
 
+    // Notificare client prin email și DB
+    try {
+      const [uRows] = await pool.query('SELECT id, nume_complet, email FROM utilizatori WHERE id = ?', [utilizatorId]);
+      if (uRows.length > 0) {
+        const { notificaConfirmareRezervare } = require('../services/emailService');
+        await notificaConfirmareRezervare({
+          client: uRows[0],
+          rezervare: {
+            id: rezervareId,
+            cod_rezervare: codUnic,
+            total_chirie: totalChirie,
+            total_garantie: totalGarantie,
+            data_ridicare: dataRidicareStr,
+            data_predare: dataPredareStr
+          },
+          articole: articoleDeInserat.map(a => ({
+            echipament_nume: `Echipament #${a.echipament_id}`,
+            cantitate: a.cantitate,
+            pret_unitar: a.pret_unitar
+          }))
+        });
+      }
+    } catch (notifErr) {
+      console.warn('Eroare notificare rezervare nouă:', notifErr.message);
+    }
+
     return res.status(201).json({
       mesaj: 'Rezervarea a fost creată cu succes.',
       rezervare: {
@@ -359,8 +487,8 @@ router.post('/', async (req, res) => {
         total_chirie: totalChirie,
         total_garantie: totalGarantie,
         status: 'in_asteptare',
-        data_ridicare,
-        data_predare
+        data_ridicare: dataRidicareStr,
+        data_predare: dataPredareStr
       }
     });
   } catch (err) {

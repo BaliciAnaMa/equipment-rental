@@ -1,7 +1,10 @@
+import { cereConfirmare } from "../components/dialogHelper";
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from '../api/client';
 import AdminNavigation from '../components/AdminNavigation';
+import ReputatieBadge from '../components/ReputatieBadge';
+import { formateazaNumarComenzi } from '../utils/formatare';
 
 export default function AdminUtilizatoriPage({ utilizatorCurent }) {
   const navigate = useNavigate();
@@ -53,13 +56,27 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
     if (user.rol === rolNou) return;
 
     if (Number(user.id) === Number(utilizatorCurent?.id)) {
-      alert('Nu îți poți schimba propriul rol de administrator din motive de securitate!');
+      setEroare('Nu îți poți schimba propriul rol de administrator din motive de securitate!');
       return;
     }
 
-    if (!window.confirm(`Ești sigur că vrei să schimbi rolul utilizatorului ${user.nume_complet} din '${user.rol}' în '${rolNou}'?`)) {
+    const esteIntern = (user.email || '').trim().toLowerCase().endsWith('@rentcam.ro');
+    if (esteIntern && rolNou === 'client') {
+      setEroare('Conturile interne (@rentcam.ro) nu pot primi rolul de client.');
       return;
     }
+    if (!esteIntern && (rolNou === 'operator' || rolNou === 'admin')) {
+      setEroare('Rolurile interne (operator / admin) pot fi atribuite exclusiv conturilor @rentcam.ro.');
+      return;
+    }
+
+    const okRol = await cereConfirmare({
+      title: "Schimbare rol utilizator",
+      message: `Ești sigur că vrei să schimbi rolul utilizatorului ${user.nume_complet} din '${user.rol}' în '${rolNou}'?`,
+      confirmLabel: "Schimbă rolul",
+      variant: "primary"
+    });
+    if (!okRol) return;
 
     try {
       setActualizareInCursId(user.id);
@@ -76,16 +93,129 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
     }
   };
 
+  // Aprobare cont intern aflat în așteptare (aprobat = 0 -> 1)
+  const handleAprobaCont = async (user) => {
+    try {
+      setActualizareInCursId(user.id);
+      setEroare('');
+      const res = await adminApi.aprobaUtilizator(user.id);
+      setMesajSucces(res.mesaj || `Contul utilizatorului ${user.nume_complet} a fost aprobat.`);
+      await incarcaUtilizatori();
+      setTimeout(() => setMesajSucces(''), 4000);
+    } catch (err) {
+      console.error('Eroare la aprobarea contului:', err);
+      setEroare(err.message || 'Eroare la aprobarea contului.');
+    } finally {
+      setActualizareInCursId(null);
+    }
+  };
+
+  // Revocare acces operator aprobat (aprobat = 1 -> 0)
+  const handleRevocaOperator = async (user) => {
+    const ok = await cereConfirmare({
+      title: "Revocare acces operator",
+      message: `Ești sigur că vrei să revoci accesul de operator pentru ${user.nume_complet}? Contul va trece în așteptare și nu se va mai putea autentifica în panoul Operator.`,
+      confirmLabel: "Revocă accesul",
+      variant: "danger"
+    });
+    if (!ok) return;
+
+    try {
+      setActualizareInCursId(user.id);
+      setEroare('');
+      const res = await adminApi.revocaOperator(user.id);
+      setMesajSucces(res.mesaj || `Accesul de operator pentru ${user.nume_complet} a fost revocat.`);
+      await incarcaUtilizatori();
+      setTimeout(() => setMesajSucces(''), 4000);
+    } catch (err) {
+      setEroare(err.message || 'Eroare la revocarea accesului.');
+    } finally {
+      setActualizareInCursId(null);
+    }
+  };
+
+  // Respingere cerere sau ștergere cont utilizator/operator
+  const handleStergeUtilizator = async (user, esteRespingere = false) => {
+    const ok = await cereConfirmare({
+      title: esteRespingere ? "Respingere cont operator" : "Ștergere cont utilizator",
+      message: esteRespingere
+        ? `Ești sigur că vrei să respingi și să ștergi cererea contului ${user.nume_complet} (${user.email})?`
+        : `Ești sigur că vrei să ștergi contul utilizatorului ${user.nume_complet} (${user.email})?`,
+      confirmLabel: esteRespingere ? "Respinge și șterge" : "Șterge contul",
+      variant: "danger"
+    });
+    if (!ok) return;
+
+    try {
+      setActualizareInCursId(user.id);
+      setEroare('');
+      const res = await adminApi.stergeUtilizator(user.id);
+      setMesajSucces(res.mesaj || `Contul ${user.nume_complet} a fost eliminat.`);
+      await incarcaUtilizatori();
+      setTimeout(() => setMesajSucces(''), 4000);
+    } catch (err) {
+      setEroare(err.message || 'Eroare la ștergerea contului.');
+    } finally {
+      setActualizareInCursId(null);
+    }
+  };
+
+  // Adăugare / Scoatere din Blacklist (inclusiv Blacklist automat)
+  const handleToggleBlacklist = async (user) => {
+    const esteInBlacklist = user.reputatie === 'blacklist' || Number(user.blacklisted ?? 0) === 1;
+    let motiv = null;
+
+    if (esteInBlacklist) {
+      const ok = await cereConfirmare({
+        title: "Scoatere din Blacklist",
+        message: `Ești sigur că vrei să scoți clientul ${user.nume_complet} din Blacklist? Restricția va fi ridicată imediat.`,
+        confirmLabel: "Scoate din Blacklist",
+        variant: "success"
+      });
+      if (!ok) return;
+    } else {
+      const raspuns = await cereConfirmare({
+        title: "Adăugare în Blacklist",
+        message: `Clientul ${user.nume_complet} nu va mai putea plasa rezervări noi până la ridicarea restricției.`,
+        showInput: true,
+        inputLabel: "Motivul adăugării în Blacklist (opțional)",
+        inputPlaceholder: "Ex: Istoric neconform / daune sau anulări repetate",
+        defaultValue: "Istoric neconform / daune sau anulări repetate",
+        confirmLabel: "Adaugă în Blacklist",
+        variant: "danger"
+      });
+      if (raspuns === null) return;
+      motiv = raspuns.trim();
+    }
+
+    try {
+      setActualizareInCursId(user.id);
+      setEroare('');
+      const res = await adminApi.actualizeazaBlacklist(user.id, !esteInBlacklist, motiv);
+      setMesajSucces(res.mesaj || 'Statusul Blacklist a fost actualizat.');
+      await incarcaUtilizatori();
+      setTimeout(() => setMesajSucces(''), 4000);
+    } catch (err) {
+      console.error('Eroare la actualizarea blacklist:', err);
+      setEroare(err.message || 'Eroare la actualizarea statusului Blacklist.');
+    } finally {
+      setActualizareInCursId(null);
+    }
+  };
+
   // KPI-uri
   const totalConturi = utilizatori.length;
   const totalClienti = utilizatori.filter((u) => u.rol === 'client').length;
   const totalOperatori = utilizatori.filter((u) => u.rol === 'operator').length;
   const totalAdmini = utilizatori.filter((u) => u.rol === 'admin').length;
+  const totalInAsteptare = utilizatori.filter((u) => Number(u.aprobat) === 0).length;
 
   // Filtrare tabel
   const utilizatoriFiltrati = utilizatori.filter((u) => {
     const q = termenCautare.toLowerCase().trim();
-    const potrivesteRol = filtruRol === 'toate' || u.rol === filtruRol;
+    const potrivesteRol =
+      filtruRol === 'toate' ||
+      (filtruRol === 'in_asteptare' ? Number(u.aprobat) === 0 : u.rol === filtruRol);
     const potrivesteCautare =
       !q ||
       u.nume_complet?.toLowerCase().includes(q) ||
@@ -213,6 +343,9 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
             style={styles.roleSelect}
           >
             <option value="toate">Toate Rolurile ({utilizatori.length})</option>
+            {totalInAsteptare > 0 && (
+              <option value="in_asteptare">În așteptare aprobare ({totalInAsteptare})</option>
+            )}
             <option value="client">Clienți ({totalClienti})</option>
             <option value="operator">Operatori ({totalOperatori})</option>
             <option value="admin">Administratori ({totalAdmini})</option>
@@ -220,7 +353,7 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
         </div>
       </div>
 
-      {/* Tabel Utilizatori — Fără scrollbar orizontal */}
+      {/* Tabel Utilizatori — Responsive cu scroll orizontal sigur pe ecrane înguste */}
       <div style={styles.tableCard}>
         {seIncarca && utilizatori.length === 0 ? (
           <div style={styles.emptyState}>Se încarcă lista de utilizatori...</div>
@@ -229,17 +362,18 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
             Nu s-au găsit utilizatori conform criteriilor de căutare.
           </div>
         ) : (
-          <div style={{ width: '100%', overflowX: 'hidden' }}>
+          <div style={styles.tableScrollWrapper}>
             <table style={styles.table}>
               <thead>
                 <tr style={styles.tableHeadRow}>
-                  <th style={{ ...styles.th, width: '48px', textAlign: 'center' }}>Avatar</th>
+                  <th style={{ ...styles.th, width: '48px', textAlign: 'center', paddingLeft: '14px' }}>Avatar</th>
                   <th style={styles.th}>Utilizator & Companie</th>
                   <th style={styles.th}>Contact & E-mail</th>
                   <th style={{ ...styles.th, textAlign: 'center' }}>Data Înregistrării</th>
                   <th style={{ ...styles.th, textAlign: 'center' }}>Rezervări</th>
+                  <th style={{ ...styles.th, textAlign: 'center' }}>Reputație</th>
                   <th style={{ ...styles.th, textAlign: 'center' }}>Rol Curent</th>
-                  <th style={{ ...styles.th, textAlign: 'right', width: '190px' }}>Schimbă Rolul</th>
+                  <th style={{ ...styles.th, textAlign: 'right', minWidth: '250px', paddingRight: '16px', whiteSpace: 'nowrap' }}>Acțiuni & Rol</th>
                 </tr>
               </thead>
               <tbody>
@@ -247,11 +381,14 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
                   const stilRol = obtineStilRol(user.rol);
                   const esteAdminCurent = Number(user.id) === Number(utilizatorCurent?.id);
                   const seModifica = actualizareInCursId === user.id;
+                  const esteInAsteptare = Number(user.aprobat) === 0;
+                  const esteIntern = (user.email || '').trim().toLowerCase().endsWith('@rentcam.ro');
+                  const esteClient = user.rol === 'client';
 
                   return (
-                    <tr key={user.id} style={styles.tr}>
+                    <tr key={user.id} style={{ ...styles.tr, backgroundColor: esteInAsteptare ? '#FFFBEB' : 'transparent' }}>
                       {/* Avatar cu inițiale calde */}
-                      <td style={{ ...styles.td, textAlign: 'center' }}>
+                      <td style={{ ...styles.td, textAlign: 'center', paddingLeft: '14px' }}>
                         <div style={{ ...styles.avatarBox, backgroundColor: stilRol.bg, color: stilRol.color, border: `1px solid ${stilRol.border}` }}>
                           {obtineInitiale(user.nume_complet)}
                         </div>
@@ -260,7 +397,7 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
                       {/* Nume & Companie */}
                       <td style={styles.td}>
                         <div style={styles.userName}>
-                          {user.nume_complet}
+                          <span>{user.nume_complet}</span>
                           {esteAdminCurent && (
                             <span style={styles.currentAdminBadge}>Tu (Curent)</span>
                           )}
@@ -277,37 +414,93 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
                       </td>
 
                       {/* Data Înregistrării */}
-                      <td style={{ ...styles.td, textAlign: 'center', color: '#64748B', fontSize: '12px', fontWeight: '600' }}>
+                      <td style={{ ...styles.td, textAlign: 'center', color: '#64748B', fontSize: '12px', fontWeight: '600', whiteSpace: 'nowrap' }}>
                         {formateazaData(user.creat_la)}
                       </td>
 
                       {/* Rezervări */}
                       <td style={{ ...styles.td, textAlign: 'center' }}>
                         <span style={styles.reservationsBadge}>
-                          {user.total_rezervari || 0} comenzi
+                          {formateazaNumarComenzi(user.total_rezervari)}
                         </span>
+                      </td>
+
+                      {/* Reputație Client (doar pentru rol === 'client') */}
+                      <td style={{ ...styles.td, textAlign: 'center' }}>
+                        {esteClient ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                            <ReputatieBadge
+                              reputatie={user.reputatie || 'nou'}
+                              motivBlacklist={user.motiv_blacklist}
+                            />
+                            <div style={{ fontSize: '10px', color: '#64748B', fontWeight: '600', whiteSpace: 'nowrap' }}>
+                              Returnate: {user.nr_returnate || 0} • Daune: {user.nr_daune || 0}
+                            </div>
+                            {user.reputatie === 'blacklist' && user.motiv_blacklist && (
+                              <div style={{ fontSize: '10px', color: '#B91C1C', fontWeight: '700', maxWidth: '170px', lineHeight: 1.3 }}>
+                                {user.motiv_blacklist}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={styles.internalStaffText}>Personal intern</span>
+                        )}
                       </td>
 
                       {/* Rol Curent Badge */}
                       <td style={{ ...styles.td, textAlign: 'center' }}>
-                        <span style={{
-                          ...styles.roleBadge,
-                          backgroundColor: stilRol.bg,
-                          color: stilRol.color,
-                          border: `1px solid ${stilRol.border}`
-                        }}>
-                          {stilRol.label}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                          <span style={{
+                            ...styles.roleBadge,
+                            backgroundColor: stilRol.bg,
+                            color: stilRol.color,
+                            border: `1px solid ${stilRol.border}`
+                          }}>
+                            {stilRol.label}
+                          </span>
+                          {esteInAsteptare && (
+                            <span style={styles.pendingBadge}>În așteptare aprobare</span>
+                          )}
+                        </div>
                       </td>
 
-                      {/* Selector inline pentru schimbarea rolului */}
-                      <td style={{ ...styles.td, textAlign: 'right' }}>
+                      {/* Selector inline pentru schimbarea rolului & acțiuni */}
+                      <td style={{ ...styles.td, textAlign: 'right', paddingRight: '16px', whiteSpace: 'nowrap' }}>
                         {esteAdminCurent ? (
                           <span style={styles.selfProtectedText} title="Cont protejat">
-                            🔒 Protejat
+                            🔒 Protejat (tu)
                           </span>
                         ) : (
                           <div style={styles.roleSelectorWrapper}>
+                            {esteInAsteptare && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={seModifica}
+                                  onClick={() => handleAprobaCont(user)}
+                                  style={{
+                                    ...styles.approveBtn,
+                                    opacity: seModifica ? 0.6 : 1,
+                                    cursor: seModifica ? 'wait' : 'pointer'
+                                  }}
+                                >
+                                  ✓ Aprobă
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={seModifica}
+                                  onClick={() => handleStergeUtilizator(user, true)}
+                                  style={{
+                                    ...styles.blacklistBtn,
+                                    opacity: seModifica ? 0.6 : 1,
+                                    cursor: seModifica ? 'wait' : 'pointer'
+                                  }}
+                                  title="Respinge și șterge cererea"
+                                >
+                                  ✕ Respinge
+                                </button>
+                              </>
+                            )}
                             <select
                               value={user.rol}
                               disabled={seModifica}
@@ -318,10 +511,64 @@ export default function AdminUtilizatoriPage({ utilizatorCurent }) {
                                 cursor: seModifica ? 'wait' : 'pointer'
                               }}
                             >
-                              <option value="client">Client</option>
-                              <option value="operator">Operator</option>
-                              <option value="admin">Admin</option>
+                              <option value="client" disabled={esteIntern}>
+                                Client{esteIntern ? ' (doar extern)' : ''}
+                              </option>
+                              <option value="operator" disabled={!esteIntern}>
+                                Operator{!esteIntern ? ' (doar @rentcam.ro)' : ''}
+                              </option>
+                              <option value="admin" disabled={!esteIntern}>
+                                Admin{!esteIntern ? ' (doar @rentcam.ro)' : ''}
+                              </option>
                             </select>
+                            {!esteInAsteptare && user.rol === 'operator' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={seModifica}
+                                  onClick={() => handleRevocaOperator(user)}
+                                  style={{
+                                    ...styles.blacklistBtn,
+                                    opacity: seModifica ? 0.6 : 1,
+                                    cursor: seModifica ? 'wait' : 'pointer'
+                                  }}
+                                  title="Scoate operatorul din rolul activ (trece în așteptare)"
+                                >
+                                  Revocă acces
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={seModifica}
+                                  onClick={() => handleStergeUtilizator(user, false)}
+                                  style={{
+                                    ...styles.blacklistBtn,
+                                    opacity: seModifica ? 0.6 : 1,
+                                    cursor: seModifica ? 'wait' : 'pointer'
+                                  }}
+                                  title="Șterge contul operatorului"
+                                >
+                                  Șterge
+                                </button>
+                              </>
+                            )}
+                            {esteClient && (() => {
+                              const esteInBlacklist = user.reputatie === 'blacklist' || Number(user.blacklisted ?? 0) === 1;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={seModifica}
+                                  onClick={() => handleToggleBlacklist(user)}
+                                  style={{
+                                    ...(esteInBlacklist ? styles.unblacklistBtn : styles.blacklistBtn),
+                                    opacity: seModifica ? 0.6 : 1,
+                                    cursor: seModifica ? 'wait' : 'pointer'
+                                  }}
+                                  title={esteInBlacklist ? 'Scoate din Blacklist' : 'Adaugă în Blacklist'}
+                                >
+                                  {esteInBlacklist ? 'Scoate din Blacklist' : 'Adaugă în Blacklist'}
+                                </button>
+                              );
+                            })()}
                             {seModifica && <span style={styles.spinnerIcon}>⏳</span>}
                           </div>
                         )}
@@ -467,6 +714,8 @@ const styles = {
     fontSize: '14px'
   },
   roleSelect: {
+    width: 'auto',
+    minWidth: '210px',
     padding: '10px 16px',
     borderRadius: 'var(--radius-md, 8px)',
     border: '1.5px solid var(--color-border, #CBD5E1)',
@@ -482,6 +731,11 @@ const styles = {
     borderRadius: 'var(--radius-xl, 16px)',
     boxShadow: 'var(--shadow-sm, 0 1px 3px rgba(0,0,0,0.05))',
     overflow: 'hidden'
+  },
+  tableScrollWrapper: {
+    width: '100%',
+    overflowX: 'auto',
+    WebkitOverflowScrolling: 'touch'
   },
   emptyState: {
     padding: '48px',
@@ -500,7 +754,7 @@ const styles = {
     borderBottom: '1.5px solid var(--color-border, #E2E8F0)'
   },
   th: {
-    padding: '14px 16px',
+    padding: '12px 10px',
     fontSize: '11px',
     fontWeight: '800',
     color: '#64748B',
@@ -511,7 +765,7 @@ const styles = {
     borderBottom: '1px solid #F1F5F9'
   },
   td: {
-    padding: '12px 16px',
+    padding: '12px 10px',
     verticalAlign: 'middle'
   },
   avatarBox: {
@@ -530,6 +784,7 @@ const styles = {
     color: '#0F172A',
     display: 'flex',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: '6px'
   },
   currentAdminBadge: {
@@ -539,7 +794,8 @@ const styles = {
     fontSize: '10px',
     padding: '1px 6px',
     borderRadius: '4px',
-    fontWeight: '800'
+    fontWeight: '800',
+    whiteSpace: 'nowrap'
   },
   userCompany: {
     fontSize: '12px',
@@ -548,12 +804,15 @@ const styles = {
   },
   userEmail: {
     fontWeight: '700',
-    color: '#334155'
+    color: '#334155',
+    overflowWrap: 'anywhere',
+    wordBreak: 'break-word'
   },
   userPhone: {
     fontSize: '12px',
     color: '#94A3B8',
-    marginTop: '2px'
+    marginTop: '2px',
+    whiteSpace: 'nowrap'
   },
   reservationsBadge: {
     display: 'inline-block',
@@ -565,6 +824,17 @@ const styles = {
     borderRadius: 'var(--radius-full, 9999px)',
     fontSize: '12px',
     fontWeight: '700'
+  },
+  internalStaffText: {
+    display: 'inline-block',
+    whiteSpace: 'nowrap',
+    fontSize: '12px',
+    fontWeight: '600',
+    color: '#64748B',
+    backgroundColor: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    padding: '3px 10px',
+    borderRadius: 'var(--radius-full, 9999px)'
   },
   roleBadge: {
     display: 'inline-block',
@@ -578,10 +848,57 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '6px',
-    justifyContent: 'flex-end'
+    justifyContent: 'flex-end',
+    flexWrap: 'nowrap'
+  },
+  pendingBadge: {
+    display: 'inline-block',
+    whiteSpace: 'nowrap',
+    backgroundColor: '#FEF3C7',
+    color: '#B45309',
+    border: '1px solid #F59E0B',
+    fontSize: '10px',
+    padding: '2px 7px',
+    borderRadius: '9999px',
+    fontWeight: '800'
+  },
+  approveBtn: {
+    padding: '6px 10px',
+    borderRadius: '6px',
+    border: '1.5px solid #16A34A',
+    backgroundColor: '#DCFCE7',
+    color: '#15803D',
+    fontSize: '12px',
+    fontWeight: '800',
+    whiteSpace: 'nowrap',
+    flexShrink: 0
+  },
+  blacklistBtn: {
+    padding: '6px 10px',
+    borderRadius: '6px',
+    border: '1.5px solid #FECACA',
+    backgroundColor: '#FEF2F2',
+    color: '#B91C1C',
+    fontSize: '11px',
+    fontWeight: '800',
+    whiteSpace: 'nowrap',
+    flexShrink: 0
+  },
+  unblacklistBtn: {
+    padding: '6px 10px',
+    borderRadius: '6px',
+    border: '1.5px solid #86EFAC',
+    backgroundColor: '#DCFCE7',
+    color: '#15803D',
+    fontSize: '11px',
+    fontWeight: '800',
+    whiteSpace: 'nowrap',
+    flexShrink: 0
   },
   inlineRoleSelect: {
-    padding: '6px 10px',
+    width: '110px',
+    flexShrink: 0,
+    padding: '6px 8px',
     borderRadius: '6px',
     border: '1.5px solid #CBD5E1',
     backgroundColor: '#FFFDF9',
@@ -596,9 +913,12 @@ const styles = {
   selfProtectedText: {
     fontSize: '12px',
     fontWeight: '800',
-    color: '#94A3B8',
-    display: 'inline-block',
-    padding: '4px 10px',
+    color: '#64748B',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    whiteSpace: 'nowrap',
+    padding: '5px 10px',
     backgroundColor: '#F8FAFC',
     borderRadius: '6px',
     border: '1px solid #E2E8F0'

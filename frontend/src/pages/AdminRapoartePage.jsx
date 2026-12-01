@@ -9,6 +9,8 @@ export default function AdminRapoartePage({ utilizatorCurent }) {
   const [dateStatistici, setDateStatistici] = useState(null);
   const [seIncarca, setSeIncarca] = useState(true);
   const [eroare, setEroare] = useState('');
+  const [mesajJob, setMesajJob] = useState('');
+  const [ruleazaJob, setRuleazaJob] = useState(false);
 
   // Verificare acces
   useEffect(() => {
@@ -41,6 +43,21 @@ export default function AdminRapoartePage({ utilizatorCurent }) {
       incarcaRapoarte();
     }
   }, [utilizatorCurent]);
+
+  const handleRuleazaJobIntarzieri = async () => {
+    try {
+      setRuleazaJob(true);
+      setMesajJob('');
+      const res = await adminApi.ruleazaJobIntarzieri();
+      setMesajJob(res.mesaj || 'Verificare întârzieri executată cu succes.');
+      await incarcaRapoarte();
+    } catch (err) {
+      console.error('Eroare job întârzieri:', err);
+      setEroare(err.message || 'Eroare la rularea jobului de întârzieri.');
+    } finally {
+      setRuleazaJob(false);
+    }
+  };
 
   const statistici = dateStatistici || {
     venit_chirii_confirmate: 0,
@@ -80,6 +97,37 @@ export default function AdminRapoartePage({ utilizatorCurent }) {
         onRefresh={incarcaRapoarte}
         seIncarca={seIncarca}
       />
+
+      {/* Bară de instrumente / Buton discret Job Întârzieri */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        {mesajJob && (
+          <span style={{ fontSize: '13px', fontWeight: '600', color: '#15803D', backgroundColor: '#DCFCE7', padding: '6px 12px', borderRadius: '6px' }}>
+            ✓ {mesajJob}
+          </span>
+        )}
+        <button
+          onClick={handleRuleazaJobIntarzieri}
+          disabled={ruleazaJob}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 14px',
+            backgroundColor: '#F8FAFC',
+            border: '1.5px solid #CBD5E1',
+            borderRadius: '8px',
+            fontSize: '12px',
+            fontWeight: '700',
+            color: '#334155',
+            cursor: ruleazaJob ? 'not-allowed' : 'pointer',
+            transition: 'all 0.2s ease'
+          }}
+          title="Execută manual jobul de calcul penalizări și trimitere notificări e-mail pentru întârzieri (pentru demo la laborator)"
+        >
+          <span>⏱️</span>
+          <span>{ruleazaJob ? 'Se verifică întârzierile...' : 'Rulează verificare întârzieri'}</span>
+        </button>
+      </div>
 
       {eroare && (
         <div style={styles.errorBanner}>
@@ -202,7 +250,7 @@ export default function AdminRapoartePage({ utilizatorCurent }) {
             <div style={styles.ecoBox}>
               <div style={styles.ecoIcon}>🎬</div>
               <div style={{ ...styles.ecoValue, color: '#EA580C' }}>{statistici.utilizatori?.clienti || 0}</div>
-              <div style={styles.ecoLabel}>Clienți & Cineaști</div>
+              <div style={styles.ecoLabel}>Clienți & Profesioniști Foto-Video</div>
               <div style={styles.ecoSub}>Pot rezerva echipamente online</div>
             </div>
 

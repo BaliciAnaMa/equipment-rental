@@ -39,10 +39,12 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
             montura: demoItem ? demoItem.montura : 'Universal',
             disponibile: item.stoc_disponibil,
             stoc_total: item.stoc_total,
+            status: item.status || 'disponibil',
             pretZi: Number(item.pret_1_zi),
             pretWeekend: Number(item.pret_weekend),
             pretSaptamana: Number(item.pret_7_zile),
             garantie: Number(item.garantie),
+            imagine_url: item.imagine_url || (demoItem ? demoItem.imagine_url : null),
             descriereScurta: item.descriere || (demoItem ? demoItem.descriereScurta : ''),
             descriereLunga: demoItem ? demoItem.descriereLunga : item.descriere,
             specificatii: demoItem ? demoItem.specificatii : [
@@ -119,9 +121,18 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
   }
 
   const pretCurent = obtinePretCurent()
+  const esteIndisponibil = Boolean(echipament.status && echipament.status !== 'disponibil')
+  const esteEpuizat = esteIndisponibil || Number(echipament.disponibile) <= 0
+  const etichetaEpuizat =
+    echipament.status === 'indisponibil'
+      ? 'INDISPONIBIL'
+      : echipament.status === 'mentenanta'
+      ? 'MENTENANȚĂ'
+      : 'EPUIZAT'
 
   // Adăugare în coș cu feedback temporar sau redirecționare spre login dacă nu e logat
   const handleAdaugareInCos = () => {
+    if (esteEpuizat) return
     if (!utilizatorCurent) {
       navigate('/login')
       return
@@ -152,9 +163,51 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
             <div style={styles.badgesRow}>
               <span style={styles.categoryBadge}>{echipament.categorie}</span>
               <span style={styles.mountBadge}>Montură: {echipament.montura}</span>
-              <span style={styles.availableBadge}>
-                ● {echipament.disponibile} unități disponibile în depozit
+              <span
+                style={{
+                  ...styles.availableBadge,
+                  ...(esteEpuizat ? styles.availableBadgeOut : {})
+                }}
+              >
+                ● {esteEpuizat ? etichetaEpuizat : `${echipament.disponibile} unități disponibile în depozit`}
               </span>
+            </div>
+
+            {/* Fotografie principală din S3 */}
+            <div style={styles.detailImageBox}>
+              {echipament.imagine_url ? (
+                <img
+                  src={echipament.imagine_url}
+                  alt={echipament.nume}
+                  style={{
+                    ...styles.detailImage,
+                    ...(esteEpuizat ? { opacity: 0.45, filter: 'grayscale(55%)' } : {})
+                  }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.style.display = 'none';
+                    if (e.target.parentNode) {
+                      e.target.parentNode.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94A3B8;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg></div>';
+                    }
+                  }}
+                />
+              ) : (
+                <div style={{
+                  ...styles.detailImagePlaceholder,
+                  ...(esteEpuizat ? { opacity: 0.45 } : {})
+                }}>
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8">
+                    <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </div>
+              )}
+              {esteEpuizat && (
+                <div style={styles.outOfStockOverlay}>
+                  <span style={styles.outOfStockBadge}>{etichetaEpuizat}</span>
+                </div>
+              )}
             </div>
 
             <h1 style={styles.equipmentTitle}>{echipament.nume}</h1>
@@ -266,13 +319,15 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
             {/* Buton Adaugă în coș */}
             <button
               type="button"
+              disabled={esteEpuizat}
               onClick={handleAdaugareInCos}
               style={{
                 ...styles.submitCartBtn,
-                ...(mesajAdaugat ? styles.submitCartBtnSuccess : {})
+                ...(mesajAdaugat ? styles.submitCartBtnSuccess : {}),
+                ...(esteEpuizat ? styles.submitCartBtnDisabled : {})
               }}
             >
-              {mesajAdaugat ? '✓ Adăugat în coș!' : 'Adaugă în coș'}
+              {esteEpuizat ? `${etichetaEpuizat} momentan` : (mesajAdaugat ? '✓ Adăugat în coș!' : 'Adaugă în coș')}
             </button>
 
             {/* Asigurare & Suport */}
@@ -323,6 +378,54 @@ const styles = {
     padding: '32px',
     boxShadow: 'var(--shadow-card)'
   },
+  detailImageBox: {
+    position: 'relative',
+    width: '100%',
+    height: '320px',
+    borderRadius: 'var(--radius-lg, 12px)',
+    overflow: 'hidden',
+    background: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    marginBottom: '20px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  outOfStockOverlay: {
+    position: 'absolute',
+    inset: 0,
+    background: 'rgba(15, 23, 42, 0.35)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    pointerEvents: 'none'
+  },
+  outOfStockBadge: {
+    background: '#DC2626',
+    color: '#FFFFFF',
+    fontSize: '24px',
+    fontWeight: '900',
+    letterSpacing: '2px',
+    padding: '10px 28px',
+    borderRadius: 'var(--radius-md, 10px)',
+    border: '2.5px solid #FFFFFF',
+    boxShadow: '0 10px 28px rgba(220, 38, 38, 0.45)',
+    textTransform: 'uppercase'
+  },
+  detailImage: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'contain',
+    background: '#0F172A'
+  },
+  detailImagePlaceholder: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
+    color: '#94A3B8'
+  },
   badgesRow: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -354,6 +457,11 @@ const styles = {
     borderRadius: 'var(--radius-sm)',
     background: 'var(--color-success-bg)',
     color: 'var(--color-success)'
+  },
+  availableBadgeOut: {
+    background: '#FEE2E2',
+    color: '#B91C1C',
+    border: '1px solid #FECACA'
   },
   equipmentTitle: {
     fontSize: '28px',
@@ -636,6 +744,12 @@ const styles = {
   submitCartBtnSuccess: {
     background: '#15803D',
     boxShadow: '0 4px 14px rgba(21, 128, 61, 0.35)'
+  },
+  submitCartBtnDisabled: {
+    background: '#E2E8F0',
+    color: '#64748B',
+    boxShadow: 'none',
+    cursor: 'not-allowed'
   },
   bookingFooterInfo: {
     display: 'flex',

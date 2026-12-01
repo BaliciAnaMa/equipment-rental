@@ -74,4 +74,40 @@ VITE_APP_TITLE=RentCam - Închiriere Echipamente Foto Video
 - `docs/IMPLEMENTATION_PLAN.md` — Schema relațională completă MySQL, structura de foldere și pașii tehnici de execuție.
 - `CONTEXT.md` — Glosarul termenilor autorizați și întrebările de clarificare.
 - `DATA.md` — Setul de date demonstrativ cu echipamente reale, numere de serie și tarife.
+- `INVENTORY.md` — Grila oficială de tarife, politici financiare și inventarul complet de 34 unități fizice.
+- `INTERVIEW.md` — Interviul structurat operațional de predare/primire realizat cu operatorul de ghișeu.
 - `AI_LOG.md` — Jurnalul cronologic de asistență AI și trasabilitate decizională.
+
+---
+
+## 6. Deploy Live (VPS / Cloud / Cloudflare Tunnel)
+
+RentCam este pregătit pentru producție complet containerizată și servire securizată prin Nginx și HTTPS:
+
+### Pasul 1: Pornire în mediu de producție
+```bash
+# Folosește fișierul compus de producție
+docker compose -f docker-compose.prod.yml up -d --build
+```
+Această configurație lansează:
+- **`rentcam-frontend-prod`**: Server Nginx Alpine (port 80) care servește bundle-ul React compilat optim și acționează ca reverse-proxy securizat pe `/api/` către backend și `/rentcam-media/` către S3 MinIO.
+- **`rentcam-backend-prod`**: API Node.js Express securizat cu `helmet`, `express-rate-limit` și conexiune la MySQL.
+- **`rentcam-mysql-prod`**: MySQL 8.0 cu volume persistente și charset `utf8mb4`.
+- **`rentcam-minio-prod`**: S3 Object Storage pentru fotografii de echipamente și rapoarte de daună.
+- **`rentcam-mailpit-prod`**: Serviciu SMTP și consolă Web (port 8025) pentru inspectarea tuturor notificărilor e-mail emise.
+
+### Pasul 2: Expunere publică prin Cloudflare Tunnel (fără port-forwarding)
+```bash
+# Autentificare cloudflared
+cloudflared tunnel login
+
+# Creare tunnel dedicat RentCam
+cloudflared tunnel create rentcam-live
+
+# Rutare trafic către portul 80 al containerului frontend Nginx
+cloudflared tunnel route dns rentcam-live rentcam.domeniu-tau.ro
+
+# Pornire tunnel
+cloudflared tunnel run --url http://localhost:80 rentcam-live
+```
+Toate conexiunile vor beneficia automat de certificat SSL/TLS gratuit, protecție DDoS Cloudflare și caching edge CDN.

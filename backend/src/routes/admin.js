@@ -3,8 +3,19 @@
 // Protejate cu middleware de autentificare JWT + verificare rol === 'admin'
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const pool = require('../db');
 const { verificaToken } = require('../middleware/auth');
+const { uploadImageWithThumbnail } = require('../services/s3Storage');
+const { obtineReputatiiPentruUtilizatori, calculeazaReputatieClient } = require('../services/reputatieService');
+
+// Configurare Multer în memorie cu limită de 5 MB
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5 MB
+  }
+});
 
 // Middleware strict pentru rol admin
 function verificaRolAdmin(req, res, next) {
@@ -18,6 +29,39 @@ function verificaRolAdmin(req, res, next) {
 
 // Aplică verificarea de token și rol de admin pe toate rutele din acest router
 router.use(verificaToken, verificaRolAdmin);
+
+// ==========================================
+// 0. UPLOAD IMAGINI ÎN S3 CU GENERARE THUMBNAIL
+// ==========================================
+
+// POST /api/admin/upload-imagine — Upload imagine în memorie, procesare Magic Bytes + Sharp, salvare în S3
+router.post('/upload-imagine', upload.single('imagine'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ mesaj: 'Niciun fișier nu a fost trimis pentru încărcare.' });
+    }
+
+    const { buffer, originalname, mimetype } = req.file;
+    const folder = req.body.folder || 'echipamente';
+
+    const rezultat = await uploadImageWithThumbnail({
+      buffer,
+      originalname,
+      mimetype,
+      folder
+    });
+
+    return res.status(200).json({
+      mesaj: 'Imaginea și thumbnail-ul au fost încărcate cu succes în Object Storage S3.',
+      ...rezultat
+    });
+  } catch (err) {
+    console.error('Eroare la încărcarea imaginii în S3:', err.message);
+    return res.status(400).json({
+      mesaj: err.message || 'Eroare la procesarea și încărcarea imaginii.'
+    });
+  }
+});
 
 // ==========================================
 // 1. GESTIUNE ECHIPAMENTE & CATEGORII
@@ -49,6 +93,13 @@ router.post('/echipamente', async (req, res) => {
     const brandFinal = (brand || marca || '').trim();
     const descriereFinal = descriere !== undefined ? String(descriere).trim() : '';
     const imgFinal = imagine_url ? String(imagine_url).trim() : null;
+
+    // Respinge orice imagine_url care începe cu data: (base64) conform cerinței stricte
+    if (imgFinal && imgFinal.startsWith('data:')) {
+      return res.status(400).json({
+        mesaj: 'Imaginile base64 (data:) sunt strict interzise în baza de date. Te rugăm să încarci imaginea prin Object Storage S3.'
+      });
+    }
 
     // Categorie: poate veni ca text sau se poate rezolva din categorie_id
     let categorieFinal = (categorie || '').trim();
@@ -166,6 +217,13 @@ router.put('/echipamente/:id', async (req, res) => {
     const descriereFinal = descriere !== undefined ? String(descriere).trim() : vechi.descriere;
     const imgFinal = imagine_url !== undefined ? (imagine_url ? String(imagine_url).trim() : null) : vechi.imagine_url;
 
+    // Respinge orice imagine_url care începe cu data: (base64) conform cerinței stricte
+    if (imgFinal && imgFinal.startsWith('data:')) {
+      return res.status(400).json({
+        mesaj: 'Imaginile base64 (data:) sunt strict interzise în baza de date. Te rugăm să încarci imaginea prin Object Storage S3.'
+      });
+    }
+
     let categorieFinal = categorie !== undefined ? String(categorie).trim() : vechi.categorie;
     if (categorie_id && (!categorie || !categorie.trim())) {
       const [catRows] = await pool.query('SELECT nume FROM categorii WHERE id = ?', [categorie_id]);
@@ -200,6 +258,23 @@ router.put('/echipamente/:id', async (req, res) => {
     const statusuriPermise = ['disponibil', 'mentenanta', 'indisponibil'];
     if (!statusuriPermise.includes(statusFinal)) {
       return res.status(400).json({ mesaj: `Statusul trebuie să fie unul dintre: ${statusuriPermise.join(', ')}.` });
+    }
+
+    // Sincronizare automată stoc_disponibil cu statusul operațional
+    if (statusFinal !== 'disponibil') {
+      stocDisponibilNum = 0;
+    } else if (vechi.status !== 'disponibil' && stocDisponibilNum === 0 && stocTotalNum > 0) {
+      const [[rezAzi]] = await pool.query(
+        `SELECT COALESCE(SUM(ar.cantitate), 0) AS rezervate
+         FROM articole_rezervare ar
+         JOIN rezervari r ON ar.rezervare_id = r.id
+         WHERE ar.echipament_id = ?
+           AND r.status IN ('in_asteptare', 'confirmata', 'predata')
+           AND r.data_ridicare <= CURDATE()
+           AND r.data_predare > CURDATE()`,
+        [id]
+      );
+      stocDisponibilNum = Math.max(0, stocTotalNum - Number(rezAzi.rezervate || 0));
     }
 
     // Verifică unicitate cod dacă s-a schimbat
@@ -241,6 +316,58 @@ router.put('/echipamente/:id', async (req, res) => {
   } catch (err) {
     console.error('Eroare la actualizarea echipamentului:', err);
     return res.status(500).json({ mesaj: 'Eroare internă la actualizarea echipamentului.' });
+  }
+});
+
+// PATCH /api/admin/echipamente/:id/status — Schimbare rapidă status operațional + sincronizare stoc_disponibil
+router.patch('/echipamente/:id/status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const statusuriPermise = ['disponibil', 'mentenanta', 'indisponibil'];
+    if (!status || !statusuriPermise.includes(status)) {
+      return res.status(400).json({
+        mesaj: `Statusul trebuie să fie unul dintre: ${statusuriPermise.join(', ')}.`
+      });
+    }
+
+    const [gasit] = await pool.query('SELECT * FROM echipamente WHERE id = ?', [id]);
+    if (gasit.length === 0) {
+      return res.status(404).json({ mesaj: 'Echipamentul specificat nu există.' });
+    }
+    const eq = gasit[0];
+
+    let nouStocDisponibil = Number(eq.stoc_disponibil || 0);
+    if (status !== 'disponibil') {
+      nouStocDisponibil = 0;
+    } else {
+      const [[rezAzi]] = await pool.query(
+        `SELECT COALESCE(SUM(ar.cantitate), 0) AS rezervate
+         FROM articole_rezervare ar
+         JOIN rezervari r ON ar.rezervare_id = r.id
+         WHERE ar.echipament_id = ?
+           AND r.status IN ('in_asteptare', 'confirmata', 'predata')
+           AND r.data_ridicare <= CURDATE()
+           AND r.data_predare > CURDATE()`,
+        [id]
+      );
+      nouStocDisponibil = Math.max(0, Number(eq.stoc_total || 0) - Number(rezAzi.rezervate || 0));
+    }
+
+    await pool.query(
+      'UPDATE echipamente SET status = ?, stoc_disponibil = ? WHERE id = ?',
+      [status, nouStocDisponibil, id]
+    );
+
+    const [actualizat] = await pool.query('SELECT * FROM echipamente WHERE id = ?', [id]);
+    return res.json({
+      mesaj: `Statusul echipamentului „${eq.nume}” a fost schimbat la „${status}”.`,
+      echipament: actualizat[0]
+    });
+  } catch (err) {
+    console.error('Eroare la schimbarea statusului echipamentului:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la actualizarea statusului.' });
   }
 });
 
@@ -321,7 +448,16 @@ router.post('/categorii', async (req, res) => {
 // 2. GESTIUNE UTILIZATORI & ROLURI
 // ==========================================
 
-// GET /api/admin/utilizatori — Returnează toți utilizatorii fără parola_hash
+const USER_PUBLIC_COLUMNS =
+  'id, nume_complet, nume_companie, email, telefon, rol, aprobat, blacklisted, motiv_blacklist, blacklist_ridicat_la, creat_la';
+
+async function seteazaAprobareCont(id, aprobatNou) {
+  await pool.query('UPDATE utilizatori SET aprobat = ? WHERE id = ?', [aprobatNou ? 1 : 0, id]);
+  const [actualizat] = await pool.query(`SELECT ${USER_PUBLIC_COLUMNS} FROM utilizatori WHERE id = ?`, [id]);
+  return actualizat[0] || null;
+}
+
+// GET /api/admin/utilizatori — Returnează toți utilizatorii fără parola_hash, cu reputație calculată
 router.get('/utilizatori', async (req, res) => {
   try {
     const [utilizatori] = await pool.query(`
@@ -332,20 +468,266 @@ router.get('/utilizatori', async (req, res) => {
         u.email,
         u.telefon,
         u.rol,
+        u.aprobat,
+        u.blacklisted,
+        u.motiv_blacklist,
+        u.blacklist_ridicat_la,
         u.creat_la,
         (SELECT COUNT(*) FROM rezervari r WHERE r.utilizator_id = u.id) AS total_rezervari
       FROM utilizatori u
-      ORDER BY u.id DESC
+      ORDER BY u.aprobat ASC, u.id DESC
     `);
 
-    return res.json({ utilizatori });
+    const reputatiiMap = await obtineReputatiiPentruUtilizatori(utilizatori.map((u) => u.id));
+    const utilizatoriCuReputatie = utilizatori.map((u) => {
+      const rep = reputatiiMap[u.id] || {};
+      return {
+        ...u,
+        reputatie: rep.reputatie || 'nou',
+        blacklisted: rep.blacklisted !== undefined ? rep.blacklisted : Number(u.blacklisted || 0),
+        blacklisted_manual: rep.blacklisted_manual !== undefined ? rep.blacklisted_manual : Number(u.blacklisted || 0),
+        motiv_blacklist: rep.motiv_blacklist !== undefined ? rep.motiv_blacklist : u.motiv_blacklist,
+        nr_returnate: rep.nr_returnate || 0,
+        nr_anulate: rep.nr_anulate || 0,
+        nr_daune: rep.nr_daune || 0
+      };
+    });
+
+    return res.json({ utilizatori: utilizatoriCuReputatie });
   } catch (err) {
     console.error('Eroare la listarea utilizatorilor:', err);
     return res.status(500).json({ mesaj: 'Eroare internă la încărcarea listei de utilizatori.' });
   }
 });
 
-// PATCH /api/admin/utilizatori/:id/rol — Schimbă rolul unui utilizator
+// PATCH /api/admin/utilizatori/:id/blacklist — Adaugă sau scoate un client din Blacklist (manual și automat)
+router.patch('/utilizatori/:id/blacklist', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { blacklisted, motiv } = req.body;
+
+    if (typeof blacklisted !== 'boolean') {
+      return res.status(400).json({ mesaj: 'Câmpul blacklisted trebuie să fie boolean (true/false).' });
+    }
+
+    if (Number(id) === Number(req.utilizator.id)) {
+      return res.status(400).json({ mesaj: 'Nu îți poți modifica propriul status de blacklist.' });
+    }
+
+    const [gasit] = await pool.query(
+      'SELECT id, nume_complet, rol FROM utilizatori WHERE id = ?',
+      [id]
+    );
+    if (gasit.length === 0) {
+      return res.status(404).json({ mesaj: 'Utilizatorul specificat nu există.' });
+    }
+
+    if (gasit[0].rol !== 'client') {
+      return res.status(400).json({ mesaj: 'Statusul Blacklist se aplică exclusiv conturilor de client.' });
+    }
+
+    if (blacklisted) {
+      const motivFinal =
+        motiv && String(motiv).trim()
+          ? String(motiv).trim().slice(0, 255)
+          : 'Blacklist manual aplicat de administrator';
+      await pool.query(
+        'UPDATE utilizatori SET blacklisted = 1, motiv_blacklist = ? WHERE id = ?',
+        [motivFinal, id]
+      );
+    } else {
+      // Resetăm și timestamp-ul blacklist_ridicat_la astfel încât incidentele/anulările vechi să nu reblocheze automat clientul
+      await pool.query(
+        'UPDATE utilizatori SET blacklisted = 0, motiv_blacklist = NULL, blacklist_ridicat_la = NOW() WHERE id = ?',
+        [id]
+      );
+    }
+
+    const rep = await calculeazaReputatieClient(id);
+    const [actualizat] = await pool.query(
+      `SELECT ${USER_PUBLIC_COLUMNS} FROM utilizatori WHERE id = ?`,
+      [id]
+    );
+
+    return res.json({
+      mesaj: blacklisted
+        ? `Utilizatorul ${gasit[0].nume_complet} a fost adăugat în Blacklist.`
+        : `Utilizatorul ${gasit[0].nume_complet} a fost scos din Blacklist.`,
+      utilizator: {
+        ...actualizat[0],
+        ...rep
+      }
+    });
+  } catch (err) {
+    console.error('Eroare la actualizarea statusului blacklist:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la actualizarea statusului blacklist.' });
+  }
+});
+
+// PATCH /api/admin/utilizatori/:id/aproba — Aprobă cont intern (aprobat = 1) sau revocă dacă body.aprobat === false
+router.patch('/utilizatori/:id/aproba', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const aprobatSolicitat =
+      req.body && typeof req.body.aprobat === 'boolean' ? req.body.aprobat : true;
+
+    const [gasit] = await pool.query(
+      `SELECT ${USER_PUBLIC_COLUMNS} FROM utilizatori WHERE id = ?`,
+      [id]
+    );
+    if (gasit.length === 0) {
+      return res.status(404).json({ mesaj: 'Utilizatorul specificat nu există.' });
+    }
+
+    if (!aprobatSolicitat) {
+      if (Number(id) === Number(req.utilizator.id)) {
+        return res.status(400).json({ mesaj: 'Nu îți poți revoca propriul acces de administrator.' });
+      }
+      if (gasit[0].rol === 'admin') {
+        return res.status(403).json({ mesaj: 'Conturile de administrator nu pot fi revocate.' });
+      }
+      const actualizat = await seteazaAprobareCont(id, false);
+      return res.json({
+        mesaj: `Accesul utilizatorului ${actualizat.nume_complet} a fost revocat.`,
+        utilizator: actualizat
+      });
+    }
+
+    if (Number(gasit[0].aprobat) === 1) {
+      return res.json({
+        mesaj: `Contul utilizatorului ${gasit[0].nume_complet} este deja aprobat.`,
+        utilizator: gasit[0]
+      });
+    }
+
+    const actualizat = await seteazaAprobareCont(id, true);
+    return res.json({
+      mesaj: `Contul utilizatorului ${actualizat.nume_complet} a fost aprobat cu succes.`,
+      utilizator: actualizat
+    });
+  } catch (err) {
+    console.error('Eroare la aprobarea/revocarea contului:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la actualizarea aprobării contului.' });
+  }
+});
+
+// PATCH /api/admin/utilizatori/:id/revoca-operator — Revocă accesul unui operator aprobat (aprobat = 0)
+router.patch('/utilizatori/:id/revoca-operator', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (Number(id) === Number(req.utilizator.id)) {
+      return res.status(400).json({ mesaj: 'Nu îți poți revoca propriul acces de administrator.' });
+    }
+
+    const [gasit] = await pool.query(
+      `SELECT ${USER_PUBLIC_COLUMNS} FROM utilizatori WHERE id = ?`,
+      [id]
+    );
+    if (gasit.length === 0) {
+      return res.status(404).json({ mesaj: 'Utilizatorul specificat nu există.' });
+    }
+
+    if (gasit[0].rol === 'admin') {
+      return res.status(403).json({ mesaj: 'Nu este permisă revocarea unui cont de administrator.' });
+    }
+
+    if (gasit[0].rol !== 'operator') {
+      return res.status(400).json({ mesaj: 'Revocarea accesului se aplică doar conturilor cu rol de operator.' });
+    }
+
+    if (Number(gasit[0].aprobat) === 0) {
+      return res.json({
+        mesaj: `Accesul operatorului ${gasit[0].nume_complet} este deja revocat.`,
+        utilizator: gasit[0]
+      });
+    }
+
+    const actualizat = await seteazaAprobareCont(id, false);
+    return res.json({
+      mesaj: `Accesul operatorului ${actualizat.nume_complet} a fost revocat. Contul nu se mai poate autentifica în panoul Operator.`,
+      utilizator: actualizat
+    });
+  } catch (err) {
+    console.error('Eroare la revocarea operatorului:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la revocarea accesului operatorului.' });
+  }
+});
+
+// DELETE /api/admin/utilizatori/:id — Respinge/șterge cont (sau dezactivează curat dacă are istoric în DB)
+router.delete('/utilizatori/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (Number(id) === Number(req.utilizator.id)) {
+      return res.status(400).json({ mesaj: 'Nu îți poți șterge propriul cont de administrator.' });
+    }
+
+    const [gasit] = await pool.query(
+      'SELECT id, nume_complet, rol, aprobat FROM utilizatori WHERE id = ?',
+      [id]
+    );
+    if (gasit.length === 0) {
+      return res.status(404).json({ mesaj: 'Utilizatorul specificat nu există.' });
+    }
+
+    if (gasit[0].rol === 'admin') {
+      return res.status(403).json({ mesaj: 'Nu este permisă ștergerea unui cont de administrator.' });
+    }
+
+    const [[activeRez]] = await pool.query(
+      "SELECT COUNT(*) AS total FROM rezervari WHERE utilizator_id = ? AND status IN ('in_asteptare', 'confirmata', 'predata')",
+      [id]
+    );
+    if (Number(activeRez.total || 0) > 0) {
+      return res.status(400).json({
+        mesaj: 'Contul are rezervări active în derulare și nu poate fi șters.'
+      });
+    }
+
+    const [[istoricRez]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM rezervari WHERE utilizator_id = ?',
+      [id]
+    );
+    let totalDaune = 0;
+    try {
+      const [[istoricDaune]] = await pool.query(
+        'SELECT COUNT(*) AS total FROM rapoarte_dauna WHERE operator_id = ?',
+        [id]
+      );
+      totalDaune = Number(istoricDaune.total || 0);
+    } catch (err) {
+      // Ignoră dacă tabela rapoarte_dauna nu există
+    }
+
+    if (Number(istoricRez.total || 0) > 0 || totalDaune > 0) {
+      const actualizat = await seteazaAprobareCont(id, false);
+      return res.json({
+        mesaj: `Contul utilizatorului ${gasit[0].nume_complet} are înregistrări istorice în platformă și a fost dezactivat curat (acces revocat).`,
+        stersDefinitiv: false,
+        dezactivat: true,
+        utilizator: actualizat
+      });
+    }
+
+    try {
+      await pool.query('DELETE FROM notificari WHERE utilizator_id = ?', [id]);
+    } catch (err) {
+      // Ignoră dacă tabela notificari nu există
+    }
+
+    await pool.query('DELETE FROM utilizatori WHERE id = ?', [id]);
+    return res.json({
+      mesaj: `Contul utilizatorului ${gasit[0].nume_complet} a fost șters definitiv.`,
+      stersDefinitiv: true
+    });
+  } catch (err) {
+    console.error('Eroare la ștergerea utilizatorului:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la ștergerea contului.' });
+  }
+});
+
+// PATCH /api/admin/utilizatori/:id/rol — Schimbă rolul unui utilizator cu delimitare strictă după domeniu (@rentcam.ro)
 router.patch('/utilizatori/:id/rol', async (req, res) => {
   try {
     const { id } = req.params;
@@ -365,15 +747,30 @@ router.patch('/utilizatori/:id/rol', async (req, res) => {
       });
     }
 
-    const [gasit] = await pool.query('SELECT id, nume_complet, email, rol FROM utilizatori WHERE id = ?', [id]);
+    const [gasit] = await pool.query('SELECT id, nume_complet, email, rol, aprobat FROM utilizatori WHERE id = ?', [id]);
     if (gasit.length === 0) {
       return res.status(404).json({ mesaj: 'Utilizatorul specificat nu există.' });
+    }
+
+    const emailUtilizator = String(gasit[0].email || '').trim().toLowerCase();
+    const esteIntern = emailUtilizator.endsWith('@rentcam.ro');
+
+    if (esteIntern && rol === 'client') {
+      return res.status(400).json({
+        mesaj: 'Conturile interne (@rentcam.ro) nu pot primi rolul de client. Roluri permise: operator sau admin.'
+      });
+    }
+
+    if (!esteIntern && (rol === 'operator' || rol === 'admin')) {
+      return res.status(400).json({
+        mesaj: 'Rolurile interne (operator / admin) pot fi atribuite exclusiv conturilor cu adresă @rentcam.ro.'
+      });
     }
 
     await pool.query('UPDATE utilizatori SET rol = ? WHERE id = ?', [rol, id]);
 
     const [actualizat] = await pool.query(
-      'SELECT id, nume_complet, nume_companie, email, telefon, rol, creat_la FROM utilizatori WHERE id = ?',
+      `SELECT ${USER_PUBLIC_COLUMNS} FROM utilizatori WHERE id = ?`,
       [id]
     );
 
@@ -504,6 +901,25 @@ router.get('/rapoarte', async (req, res) => {
   } catch (err) {
     console.error('Eroare la generarea rapoartelor de admin:', err);
     return res.status(500).json({ mesaj: 'Eroare internă la generarea rapoartelor.' });
+  }
+});
+
+// ==========================================
+// 4. TRIGGER MANUAL PENTRU DEMO: JOB ÎNTÂRZIERI
+// ==========================================
+const { verificaIntarzieri } = require('../services/lateFeeJob');
+
+// POST /api/admin/ruleaza-job-intarzieri — Execută verificarea întârzierilor la cerere pentru demonstrație la laborator
+router.post('/ruleaza-job-intarzieri', async (req, res) => {
+  try {
+    const rezultat = await verificaIntarzieri();
+    return res.json({
+      mesaj: 'Jobul de verificare a întârzierilor a fost executat cu succes.',
+      detalii: rezultat
+    });
+  } catch (err) {
+    console.error('Eroare la rularea manuală a jobului de întârzieri:', err);
+    return res.status(500).json({ mesaj: 'Eroare la rularea jobului de calcul întârzieri.' });
   }
 });
 

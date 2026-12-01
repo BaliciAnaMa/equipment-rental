@@ -12,7 +12,7 @@ const REZERVARI_INITSIALE = [
     dataPredare: '2026-11-30',
     status: 'Confirmată', // 'În așteptare', 'Confirmată', 'Anulată', 'Finalizată'
     clientNume: 'Andrei Ionescu',
-    clientEmail: 'client@rentcam.ro',
+    clientEmail: 'client@studionord.ro',
     clientCompanie: 'Studio Nord',
     observatii: 'Filmări clip muzical în studio. Vă rugăm să pregătiți acumulatorii încărcați la maxim.',
     articole: [

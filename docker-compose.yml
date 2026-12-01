@@ -18,6 +18,28 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
 
+  minio:
+    image: minio/minio:latest
+    container_name: rentcam-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-rentcam_minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-rentcam_minio_secret_2026}
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: rentcam-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   backend:
     build:
       context: ./backend
@@ -34,11 +56,26 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD:-rentcam_pass}
       DB_NAME: ${MYSQL_DATABASE:-rentcam_db}
       JWT_SECRET: ${JWT_SECRET:-rentcam_secret_jwt_cheie_sigura_2026}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9000}
+      S3_REGION: ${S3_REGION:-eu-central-1}
+      S3_BUCKET: ${S3_BUCKET:-rentcam-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-rentcam_minio}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-rentcam_minio_secret_2026}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-"RentCam Studio <noreply@rentcam.ro>"}
     volumes:
       - ./backend:/app
       - /app/node_modules
     depends_on:
       - mysql
+      - minio
+      - mailpit
 
   frontend:
     build:
@@ -47,7 +84,7 @@ services:
     container_name: rentcam-frontend
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "5173:80"
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -57,3 +94,5 @@ services:
 volumes:
   mysql_date:
     name: rentcam_mysql_date
+  minio_data:
+    name: rentcam_minio_data

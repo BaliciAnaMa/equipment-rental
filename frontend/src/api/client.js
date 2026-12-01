@@ -1,7 +1,7 @@
 // frontend/src/api/client.js
 // Client API centralizat pentru comunicarea cu backend-ul Express
 
-const API_BASE_URL = 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const CHEIE_STORAGE_TOKEN = 'rentcam_jwt_token';
 const CHEIE_STORAGE_UTILIZATOR = 'rentcam_utilizator_curent';
 
@@ -77,6 +77,20 @@ export const authApi = {
 
   async me() {
     return await cerereApi('/auth/me');
+  },
+
+  async forgotPassword(email) {
+    return await cerereApi('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email })
+    });
+  },
+
+  async resetPassword(token, parolaNoua) {
+    return await cerereApi('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, parolaNoua })
+    });
   },
 
   logout() {
@@ -166,6 +180,13 @@ export const adminApi = {
     });
   },
 
+  async schimbaStatusEchipament(id, status) {
+    return await cerereApi(`/admin/echipamente/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+  },
+
   async stergeEchipament(id) {
     return await cerereApi(`/admin/echipamente/${id}`, {
       method: 'DELETE'
@@ -190,7 +211,124 @@ export const adminApi = {
     });
   },
 
+  async revocaOperator(id) {
+    return await cerereApi(`/admin/utilizatori/${id}/revoca-operator`, {
+      method: "PATCH"
+    });
+  },
+
+  async stergeUtilizator(id) {
+    return await cerereApi(`/admin/utilizatori/${id}`, {
+      method: "DELETE"
+    });
+  },
+
+  async aprobaUtilizator(id) {
+    return await cerereApi(`/admin/utilizatori/${id}/aproba`, {
+      method: 'PATCH'
+    });
+  },
+
+  async actualizeazaBlacklist(id, blacklisted, motiv) {
+    return await cerereApi(`/admin/utilizatori/${id}/blacklist`, {
+      method: 'PATCH',
+      body: JSON.stringify({ blacklisted, motiv })
+    });
+  },
+
   async obtineRapoarte() {
     return await cerereApi('/admin/rapoarte');
+  },
+
+  async ruleazaJobIntarzieri() {
+    return await cerereApi('/admin/ruleaza-job-intarzieri', {
+      method: 'POST'
+    });
+  },
+
+  async incarcaImagine(file, folder = 'echipamente') {
+    const formData = new FormData();
+    formData.append('imagine', file);
+    if (folder) {
+      formData.append('folder', folder);
+    }
+
+    const token = obtineToken();
+    const headers = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const raspuns = await fetch(`${API_BASE_URL}/admin/upload-imagine`, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+
+    const date = await raspuns.json().catch(() => ({}));
+    if (!raspuns.ok) {
+      const eroare = new Error(date.mesaj || `Eroare încărcare imagine HTTP ${raspuns.status}`);
+      eroare.status = raspuns.status;
+      eroare.date = date;
+      throw eroare;
+    }
+
+    return date;
+  }
+};
+
+// Servicii API: Ghișeu Operator
+export const operatorApi = {
+  async incarcaPozaDauna(file) {
+    const formData = new FormData();
+    formData.append('imagine', file);
+
+    const token = obtineToken();
+    const headers = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const raspuns = await fetch(`${API_BASE_URL}/operator/upload-dauna`, {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+
+    const date = await raspuns.json().catch(() => ({}));
+    if (!raspuns.ok) {
+      const eroare = new Error(date.mesaj || `Eroare încărcare imagine daună HTTP ${raspuns.status}`);
+      eroare.status = raspuns.status;
+      eroare.date = date;
+      throw eroare;
+    }
+
+    return date;
+  },
+
+  async listaUnitati({ echipamentId, status } = {}) {
+    const params = new URLSearchParams();
+    if (echipamentId) params.append('echipamentId', echipamentId);
+    if (status && status !== 'toate') params.append('status', status);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return await cerereApi(`/operator/unitati${qs}`);
+  },
+
+  async predareRezervare(id, { unitatiSelectate, observatiiPredare } = {}) {
+    return await cerereApi(`/operator/rezervari/${id}/predare`, {
+      method: 'POST',
+      body: JSON.stringify({ unitatiSelectate, observatiiPredare })
+    });
+  },
+
+  async returPartial(id, dateRetur) {
+    return await cerereApi(`/operator/rezervari/${id}/retur-partial`, {
+      method: 'POST',
+      body: JSON.stringify(dateRetur)
+    });
+  },
+
+  async listaRapoarteDauna() {
+    return await cerereApi('/operator/rapoarte-dauna');
   }
 };

@@ -18,6 +18,7 @@ export function obtineUtilizatorCurent() {
 export function seteazaUtilizatorCurent(utilizator) {
   try {
     if (utilizator) {
+      localStorage.setItem('rentcam_has_logged_in', 'true');
       // Formatăm proprietățile pentru consistență frontend (nume, companie, avatar)
       const utilizatorFormatat = {
         ...utilizator,

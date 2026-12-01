@@ -13,6 +13,11 @@ CREATE TABLE IF NOT EXISTS `utilizatori` (
     `telefon` VARCHAR(30) NULL,
     `parola_hash` VARCHAR(255) NOT NULL,
     `rol` ENUM('client', 'operator', 'admin') NOT NULL DEFAULT 'client',
+    `aprobat` TINYINT(1) NOT NULL DEFAULT 1,
+    `blacklisted` TINYINT(1) NOT NULL DEFAULT 0,
+    `motiv_blacklist` VARCHAR(255) NULL,
+    `reset_token` VARCHAR(255) NULL,
+    `reset_token_expira` DATETIME NULL,
     `creat_la` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

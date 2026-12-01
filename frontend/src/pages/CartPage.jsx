@@ -11,9 +11,24 @@ import {
 import { rezervariApi } from '../api/client'
 import { adaugaRezervare } from '../data/rezervariDemo'
 
+function formatDataLocal(d) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function urmatoareaZi(dataStr) {
+  if (!dataStr) return ''
+  const [y, m, d] = dataStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + 1)
+  return formatDataLocal(dt)
+}
+
 export default function CartPage({ utilizatorCurent }) {
   const navigate = useNavigate()
   const [articoleCos, setArticoleCos] = useState([])
+  const aziStr = formatDataLocal(new Date())
   
   // Date formular rezervare
   const [dataRidicare, setDataRidicare] = useState('')
@@ -38,11 +53,11 @@ export default function CartPage({ utilizatorCurent }) {
 
     // Valori inițiale default pentru date calendar
     const azi = new Date()
-    const maine = new Date()
-    maine.setDate(azi.getDate() + 2)
+    const pesteDouaZile = new Date()
+    pesteDouaZile.setDate(azi.getDate() + 2)
 
-    setDataRidicare(azi.toISOString().split('T')[0])
-    setDataPredare(maine.toISOString().split('T')[0])
+    setDataRidicare(formatDataLocal(azi))
+    setDataPredare(formatDataLocal(pesteDouaZile))
 
     window.addEventListener(NUME_EVENIMENT_COS, actualizeazaStareCos)
     return () => {
@@ -84,6 +99,16 @@ export default function CartPage({ utilizatorCurent }) {
       return
     }
 
+    if (dataRidicare < aziStr) {
+      setEroare('Data de ridicare nu poate fi în trecut.')
+      return
+    }
+
+    if (dataPredare <= dataRidicare) {
+      setEroare('Data de predare (retur) trebuie să fie strict după data de ridicare.')
+      return
+    }
+
     setSeTrimite(true)
 
     // Pregătim datele pentru API
@@ -104,7 +129,11 @@ export default function CartPage({ utilizatorCurent }) {
       navigate('/rezervarile-mele')
     } catch (err) {
       console.warn('Eroare API la plasarea rezervării:', err.message)
-      // Dacă backend-ul MySQL nu este accesibil pe portul 5000, salvăm și fallback-ul local
+      if (err.status) {
+        setEroare(err.message || 'Eroare la transmiterea rezervării.')
+        return
+      }
+      // Fallback local exclusiv dacă serverul API nu este accesibil (eroare de rețea)
       try {
         adaugaRezervare({
           clientNume: utilizatorCurent.nume,
@@ -187,6 +216,30 @@ export default function CartPage({ utilizatorCurent }) {
 
                 return (
                   <div key={`${item.id}-${item.tipTarif}`} style={styles.itemRow}>
+                    {/* Thumbnail produs în coș */}
+                    <div style={styles.cartThumbBox}>
+                      {item.imagine_url ? (
+                        <img
+                          src={item.imagine_url}
+                          alt={item.nume}
+                          style={styles.cartThumbImg}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.style.display = 'none';
+                            if (e.target.parentNode) {
+                              e.target.parentNode.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+                            }
+                          }}
+                        />
+                      ) : (
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2">
+                          <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                          <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                      )}
+                    </div>
+
                     <div style={styles.itemInfo}>
                       <div style={styles.itemBadgeRow}>
                         <span style={styles.itemCategory}>{item.categorie}</span>
@@ -252,8 +305,15 @@ export default function CartPage({ utilizatorCurent }) {
                 <label style={styles.label}>Data ridicării de la hub</label>
                 <input
                   type="date"
+                  min={aziStr}
                   value={dataRidicare}
-                  onChange={(e) => setDataRidicare(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setDataRidicare(val)
+                    if (val && (!dataPredare || dataPredare <= val)) {
+                      setDataPredare(urmatoareaZi(val))
+                    }
+                  }}
                 />
               </div>
 
@@ -261,6 +321,7 @@ export default function CartPage({ utilizatorCurent }) {
                 <label style={styles.label}>Data predării (retur)</label>
                 <input
                   type="date"
+                  min={urmatoareaZi(dataRidicare || aziStr)}
                   value={dataPredare}
                   onChange={(e) => setDataPredare(e.target.value)}
                 />
@@ -413,6 +474,23 @@ const styles = {
     gap: '16px',
     paddingBottom: '16px',
     borderBottom: '1px dashed var(--color-border)'
+  },
+  cartThumbBox: {
+    width: '48px',
+    height: '48px',
+    borderRadius: 'var(--radius-md, 8px)',
+    background: '#F1F5F9',
+    border: '1px solid #E2E8F0',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    flexShrink: 0
+  },
+  cartThumbImg: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover'
   },
   itemInfo: {
     flex: 1

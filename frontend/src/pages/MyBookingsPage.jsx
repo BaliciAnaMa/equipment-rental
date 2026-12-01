@@ -1,3 +1,4 @@
+import { cereConfirmare } from "../components/dialogHelper";
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { rezervariApi } from '../api/client'
@@ -56,6 +57,7 @@ export default function MyBookingsPage({ utilizatorCurent }) {
             statusRaw: r.status,
             articole: (r.articole || []).map((art) => ({
               nume: art.echipament_nume || 'Echipament',
+              imagine_url: art.imagine_url || null,
               cantitate: art.cantitate,
               tipTarif: art.tip_tarif === 'weekend' ? 'Weekend -25%' : (art.tip_tarif === '7_zile' ? '7 Zile' : '1 Zi'),
               pretUnitar: Number(art.pret_unitar)
@@ -88,7 +90,7 @@ export default function MyBookingsPage({ utilizatorCurent }) {
 
   const handleAnuleaza = async (rez) => {
     const codSauId = rez.id
-    if (window.confirm(`Sigur dorești să anulezi rezervarea ${codSauId}?`)) {
+    if (await cereConfirmare({ title: "Confirmare acțiune", message: `Sigur dorești să anulezi rezervarea ${codSauId}?`, variant: "danger", confirmLabel: "Da, continuă" })) {
       try {
         const idPentruApi = rez.idNumeric || rez.id
         await rezervariApi.anuleaza(idPentruApi)
@@ -212,7 +214,22 @@ export default function MyBookingsPage({ utilizatorCurent }) {
                   <div style={styles.itemsGrid}>
                     {rez.articole.map((articol, idx) => (
                       <div key={idx} style={styles.itemRow}>
-                        <div style={styles.itemBullet}>✓</div>
+                        <div style={styles.itemBullet}>
+                          {articol.imagine_url ? (
+                            <img
+                              src={articol.imagine_url}
+                              alt={articol.nume}
+                              style={{ width: '28px', height: '28px', borderRadius: '4px', objectFit: 'cover' }}
+                              onError={(e) => {
+                                e.target.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2">
+                              <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                          )}
+                        </div>
                         <div style={styles.itemDetails}>
                           <div style={styles.itemName}>
                             {articol.nume} {articol.cantitate > 1 && `(×${articol.cantitate})`}

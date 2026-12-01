@@ -1,6 +1,9 @@
+import { cereConfirmare } from "../components/dialogHelper";
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { rezervariApi } from '../api/client'
+import ReputatieBadge from '../components/ReputatieBadge'
+import { obtineRolClient } from '../utils/formatare'
 
 export default function OperatorDashboardPage({ utilizatorCurent }) {
   const navigate = useNavigate()
@@ -58,7 +61,7 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
   // Acțiune schimbare status (confirmare sau anulare)
   const handleSchimbaStatus = async (rezervareId, statusNou, codRezervare) => {
     const actiuneText = statusNou === 'confirmata' ? 'confirmi' : 'respingi (anulezi)'
-    if (!window.confirm(`Ești sigur că vrei să ${actiuneText} rezervarea ${codRezervare}?`)) {
+    if (!await cereConfirmare({ title: "Confirmare acțiune", message: `Ești sigur că vrei să ${actiuneText} rezervarea ${codRezervare}?`, variant: "danger", confirmLabel: "Da, continuă" })) {
       return
     }
 
@@ -407,11 +410,22 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                         </div>
                       </td>
 
-                      {/* Coloana 2 (~22%): Client (Nume + Companie + Telefon/Email) */}
+                      {/* Coloana 2 (~22%): Client (Nume + Reputație + Companie + Telefon/Email) */}
                       <td style={styles.td}>
-                        <div style={styles.clientNume}>
-                          {rez.client_nume || 'Client RentCam'}
+                        <div style={{ ...styles.clientNume, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{rez.client_nume || 'Client RentCam'}</span>
+                          <ReputatieBadge
+                            reputatie={rez.reputatie || 'nou'}
+                            motivBlacklist={rez.motiv_blacklist}
+                            rol={obtineRolClient(rez)}
+                            compact
+                          />
                         </div>
+                        {obtineRolClient(rez) === 'client' && rez.reputatie === 'blacklist' && rez.motiv_blacklist && (
+                          <div style={{ fontSize: '11px', color: '#B91C1C', fontWeight: '700', marginTop: '2px' }}>
+                            ⚠️ {rez.motiv_blacklist}
+                          </div>
+                        )}
                         {rez.client_companie && (
                           <div style={styles.clientCompanie}>
                             🏢 {rez.client_companie}
@@ -550,9 +564,20 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
                 <div style={styles.modalInfoGrid}>
                   <div>
                     <span style={styles.infoLabel}>Nume complet:</span>
-                    <div style={styles.infoValue}>
-                      {rezervareSelectata.client_nume || rezervareSelectata.utilizator?.nume || 'Client RentCam'}
+                    <div style={{ ...styles.infoValue, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span>{rezervareSelectata.client_nume || rezervareSelectata.utilizator?.nume || 'Client RentCam'}</span>
+                      <ReputatieBadge
+                        reputatie={rezervareSelectata.reputatie || 'nou'}
+                        motivBlacklist={rezervareSelectata.motiv_blacklist}
+                        rol={obtineRolClient(rezervareSelectata)}
+                        compact
+                      />
                     </div>
+                    {obtineRolClient(rezervareSelectata) === 'client' && rezervareSelectata.reputatie === 'blacklist' && rezervareSelectata.motiv_blacklist && (
+                      <div style={{ fontSize: '11px', color: '#B91C1C', fontWeight: '700', marginTop: '4px' }}>
+                        ⚠️ {rezervareSelectata.motiv_blacklist}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <span style={styles.infoLabel}>Companie / Studio:</span>

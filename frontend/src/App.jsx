@@ -7,6 +7,7 @@ import CartPage from './pages/CartPage'
 import MyBookingsPage from './pages/MyBookingsPage'
 import HelpPage from './pages/HelpPage'
 import LoginPage from './pages/LoginPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import OperatorDashboardPage from './pages/OperatorDashboardPage'
 import OperatorPredareReturPage from './pages/OperatorPredareReturPage'
 import OperatorStocuriPage from './pages/OperatorStocuriPage'
@@ -142,6 +143,12 @@ export default function App() {
           <Route
             path="/login"
             element={<LoginPage onLoginSuccess={handleLoginSuccess} />}
+          />
+
+          {/* Pagina de Resetare Parolă */}
+          <Route
+            path="/reset-password"
+            element={<ResetPasswordPage />}
           />
         </Routes>
       </main>

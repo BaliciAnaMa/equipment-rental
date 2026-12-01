@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { rezervariApi } from '../api/client'
+import { rezervariApi, operatorApi } from '../api/client'
+import ReputatieBadge from '../components/ReputatieBadge'
+import { formateazaNumarComenzi, obtineRolClient } from '../utils/formatare'
 
 // Grila oficială RentCam pentru constatare defecțiuni / accesorii lipsă
 const DEFECTE_CONSTATARE = [
@@ -33,9 +35,66 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   // State pentru retur (rezervareId -> {
   //   stareOpțiune: 'intact' | 'partial' | 'total',
   //   sumaRetinuta: number,
-  //   observatii: string
+  //   observatii: string,
+  //   pozeDauna: array
   // })
   const [stareRetur, setStareRetur] = useState({})
+
+  // Poze de daună încărcate în S3 per rezervare (rezervareId -> [{ url, thumbnailUrl, key }])
+  const [pozeIncarcate, setPozeIncarcate] = useState({})
+  const [seIncarcaPoza, setSeIncarcaPoza] = useState({})
+
+  // Istoric rapoarte daună din MySQL
+  const [rapoarteDauna, setRapoarteDauna] = useState([])
+  const [arataIstoricDaune, setArataIstoricDaune] = useState(false)
+
+  // Încărcare rapoarte daună din backend
+  const incarcaRapoarteDauna = async () => {
+    try {
+      const res = await operatorApi.listaRapoarteDauna()
+      setRapoarteDauna(res.rapoarte || [])
+    } catch (err) {
+      console.warn('Nu s-au putut încărca rapoartele de daună:', err.message)
+    }
+  }
+
+  // Upload poză de daună în S3 cu Magic Bytes și thumbnail WebP
+  const handleUploadPozaDauna = async (rezervareId, e) => {
+    const file = e.target.files && e.target.files[0]
+    if (!file) return
+
+    try {
+      setSeIncarcaPoza(prev => ({ ...prev, [rezervareId]: true }))
+      const uploadRes = await operatorApi.incarcaPozaDauna(file)
+      setPozeIncarcate(prev => {
+        const curent = prev[rezervareId] || []
+        return {
+          ...prev,
+          [rezervareId]: [...curent, {
+            url: uploadRes.url,
+            thumbnailUrl: uploadRes.thumbnailUrl,
+            key: uploadRes.key
+          }]
+        }
+      })
+    } catch (err) {
+      alert(`Eroare la încărcarea fotografiei de daună în S3: ${err.message}`)
+    } finally {
+      setSeIncarcaPoza(prev => ({ ...prev, [rezervareId]: false }))
+      // Reset input
+      e.target.value = ''
+    }
+  }
+
+  const handleStergePoza = (rezervareId, idx) => {
+    setPozeIncarcate(prev => {
+      const curent = prev[rezervareId] || []
+      return {
+        ...prev,
+        [rezervareId]: curent.filter((_, i) => i !== idx)
+      }
+    })
+  }
 
   // Procesare ID pentru butoane cu loading
   const [seProceseazaId, setSeProceseazaId] = useState(null)
@@ -73,6 +132,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   useEffect(() => {
     if (utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin')) {
       incarcaDate()
+      incarcaRapoarteDauna()
     }
   }, [utilizatorCurent])
 
@@ -258,7 +318,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
     })
   }
 
-  // Acțiune: Confirmare Predare Echipamente (status: 'confirmata' -> 'predata')
+  // Acțiune: Confirmare Predare Echipamente (alocare tranzacțională în backend)
   const handleConfirmaPredarea = async (rezervare) => {
     const checks = checklistPredare[rezervare.id] || { actIdentitate: false, accesorii: false, garantie: false }
     const toateBifate = checks.actIdentitate && checks.accesorii && checks.garantie
@@ -267,8 +327,10 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
 
     try {
       setSeProceseazaId(rezervare.id)
-      await rezervariApi.actualizeazaStatus(rezervare.id, 'predata')
-      setMesajSucces(`Succes: Echipamentele pentru rezervarea ${rezervare.cod_rezervare} au fost predate clientului (Status: 'predata').`)
+      await operatorApi.predareRezervare(rezervare.id, {
+        observatiiPredare: 'Checklist predare complet: Identitate verificată, accesorii inspectate, garanție confirmată.'
+      })
+      setMesajSucces(`Succes: Echipamentele pentru rezervarea ${rezervare.cod_rezervare} au fost alocate și predate clientului (Status: 'predata').`)
       await incarcaDate()
       setTimeout(() => setMesajSucces(''), 4500)
     } catch (err) {
@@ -313,13 +375,14 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
     }
 
     const sumaRestituita = Math.max(0, totalGarantie - sumaFinalaRetinuta)
+    const pozeAferente = (pozeIncarcate[rezervare.id] || []).map(p => p.url)
 
     // Compunere notă de retur automată pentru salvare în backend
     let notaRetur = ''
     if (stareOptiune === 'intact') {
       notaRetur = `[RETUR GHIȘEU: Stare intactă | Garanție restituită: ${sumaRestituita} lei${observatii && observatii.trim() ? ` | Note: ${observatii.trim()}` : ''}]`
     } else if (stareOptiune === 'partial') {
-      notaRetur = `[RETUR GHIȘEU: Accesorii lipsă/daune minore | Reținut: ${sumaFinalaRetinuta} lei | Restituit: ${sumaRestituita} lei | Motivație: ${observatii.trim()}]`
+      notaRetur = `[RETUR GHIȘEU: Accesorii lipsă/daune | Reținut: ${sumaFinalaRetinuta} lei | Restituit: ${sumaRestituita} lei | Motivație: ${observatii.trim()}]`
     } else {
       notaRetur = `[RETUR GHIȘEU: Avarii majore/nereturnat | Reținut integral: ${sumaFinalaRetinuta} lei | Restituit: 0 lei | Motivație: ${observatii.trim()}]`
     }
@@ -329,6 +392,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
       await rezervariApi.actualizeazaStatus(rezervare.id, 'returnata', notaRetur)
       setMesajSucces(`Succes: Returul rezervării ${rezervare.cod_rezervare} a fost confirmat! Garanție restituită: ${sumaRestituita} lei.`)
       await incarcaDate()
+      await incarcaRapoarteDauna()
       setTimeout(() => setMesajSucces(''), 4500)
     } catch (err) {
       alert(`Eroare la confirmarea returului: ${err.message}`)
@@ -472,7 +536,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                 1. Pregătite de Predare (Check-out)
               </div>
               <div style={styles.deskTabSub}>
-                Status <strong>confirmata</strong> ({rezervariPredare.length} comenzi)
+                Status <strong>confirmata</strong> ({formateazaNumarComenzi(rezervariPredare.length)})
               </div>
             </div>
             <span style={styles.deskBadgePredare}>{rezervariPredare.length}</span>
@@ -488,13 +552,32 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
             <span style={styles.deskTabIcon}>🔄</span>
             <div style={styles.deskTabContent}>
               <div style={styles.deskTabTitle}>
-                2. Active la Client / Așteptate la Retur (Check-in)
+                2. În Teren / Așteptate la Retur (Check-in)
               </div>
               <div style={styles.deskTabSub}>
-                Status <strong>predata</strong> ({rezervariRetur.length} comenzi)
+                Status <strong>predata</strong> ({rezervariRetur.length === 1 ? '1 activă' : `${rezervariRetur.length} active`})
               </div>
             </div>
             <span style={styles.deskBadgeRetur}>{rezervariRetur.length}</span>
+          </button>
+
+          <button
+            onClick={() => setTabActiv('daune')}
+            style={{
+              ...styles.deskTabBtn,
+              ...(tabActiv === 'daune' ? { ...styles.deskTabBtnActiveRetur, backgroundColor: '#FEF2F2', borderColor: '#FECACA' } : {})
+            }}
+          >
+            <span style={styles.deskTabIcon}>📋</span>
+            <div style={styles.deskTabContent}>
+              <div style={styles.deskTabTitle}>
+                3. Istoric Rapoarte Daună & Poze S3
+              </div>
+              <div style={styles.deskTabSub}>
+                Constatări înregistrate ({rapoarteDauna.length} rapoarte)
+              </div>
+            </div>
+            <span style={{ ...styles.deskBadgeRetur, backgroundColor: '#EF4444' }}>{rapoarteDauna.length}</span>
           </button>
         </div>
       </div>
@@ -518,7 +601,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
               </p>
             </div>
             <div style={styles.sectionCounterBadge}>
-              {rezervariPredare.length} comenzi gata
+              {formateazaNumarComenzi(rezervariPredare.length, 'gata', 'gata')}
             </div>
           </div>
 
@@ -565,12 +648,23 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                         {(r.client_nume || 'C')[0]?.toUpperCase()}
                       </div>
                       <div style={styles.clientInfo}>
-                        <div style={styles.clientNume}>
-                          {r.client_nume || 'Client Necunoscut'}
+                        <div style={{ ...styles.clientNume, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{r.client_nume || 'Client Necunoscut'}</span>
+                          <ReputatieBadge
+                            reputatie={r.reputatie || 'nou'}
+                            motivBlacklist={r.motiv_blacklist}
+                            rol={obtineRolClient(r)}
+                            compact
+                          />
                           {r.client_companie && (
                             <span style={styles.clientCompanie}> • {r.client_companie}</span>
                           )}
                         </div>
+                        {obtineRolClient(r) === 'client' && r.reputatie === 'blacklist' && r.motiv_blacklist && (
+                          <div style={{ fontSize: '11px', color: '#B91C1C', fontWeight: '700', marginTop: '2px' }}>
+                            ⚠️ {r.motiv_blacklist}
+                          </div>
+                        )}
                         <div style={styles.clientContacts}>
                           {r.client_telefon && (
                             <span style={styles.contactItem}>📞 {r.client_telefon}</span>
@@ -750,7 +844,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
             </div>
           )}
         </div>
-      ) : (
+      ) : tabActiv === 'retur' ? (
         /* ================= SECȚIUNEA 2: RETUR (CHECK-IN) ================= */
         <div style={styles.sectionContainer}>
           <div style={styles.sectionHeaderBannerRetur}>
@@ -763,7 +857,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
               </p>
             </div>
             <div style={styles.sectionCounterBadgeRetur}>
-              {rezervariRetur.length} comenzi active
+              {formateazaNumarComenzi(rezervariRetur.length, 'activă', 'active')}
             </div>
           </div>
 
@@ -848,12 +942,23 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                         {(r.client_nume || 'C')[0]?.toUpperCase()}
                       </div>
                       <div style={styles.clientInfo}>
-                        <div style={styles.clientNume}>
-                          {r.client_nume || 'Client Necunoscut'}
+                        <div style={{ ...styles.clientNume, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{r.client_nume || 'Client Necunoscut'}</span>
+                          <ReputatieBadge
+                            reputatie={r.reputatie || 'nou'}
+                            motivBlacklist={r.motiv_blacklist}
+                            rol={obtineRolClient(r)}
+                            compact
+                          />
                           {r.client_companie && (
                             <span style={styles.clientCompanie}> • {r.client_companie}</span>
                           )}
                         </div>
+                        {obtineRolClient(r) === 'client' && r.reputatie === 'blacklist' && r.motiv_blacklist && (
+                          <div style={{ fontSize: '11px', color: '#B91C1C', fontWeight: '700', marginTop: '2px' }}>
+                            ⚠️ {r.motiv_blacklist}
+                          </div>
+                        )}
                         <div style={styles.clientContacts}>
                           {r.client_telefon && (
                             <span style={styles.contactItem}>📞 {r.client_telefon}</span>
@@ -1069,6 +1174,79 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                         </div>
                       )}
 
+                      {/* Upload Fotografii Justificative Daună / Inspecție în S3 */}
+                      <div style={{ marginTop: '16px', padding: '14px', backgroundColor: '#F8FAFC', border: '1.5px dashed #CBD5E1', borderRadius: '8px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                          <label style={{ fontSize: '12px', fontWeight: '800', color: '#1E293B', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span>📷</span> Fotografii Justificative Daună / Stare Echipament (S3)
+                          </label>
+                          <label style={{
+                            padding: '6px 12px',
+                            backgroundColor: '#0284C7',
+                            color: '#FFFFFF',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            borderRadius: '6px',
+                            cursor: seIncarcaPoza[r.id] ? 'not-allowed' : 'pointer'
+                          }}>
+                            {seIncarcaPoza[r.id] ? 'Se încarcă în S3...' : '+ Încarcă Poză în S3'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              style={{ display: 'none' }}
+                              disabled={seIncarcaPoza[r.id]}
+                              onChange={(e) => handleUploadPozaDauna(r.id, e)}
+                            />
+                          </label>
+                        </div>
+                        <div style={{ fontSize: '11px', color: '#64748B', marginBottom: '8px' }}>
+                          Formate acceptate: JPEG, PNG, WebP, AVIF (max 5 MB). Validare strictă Magic Bytes și stocare securizată în bucket-ul S3 <code>rentcam-media</code>.
+                        </div>
+
+                        {/* Listă Thumbnail-uri poze încărcate */}
+                        {(pozeIncarcate[r.id] || []).length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
+                            {(pozeIncarcate[r.id] || []).map((p, pIdx) => (
+                              <div key={pIdx} style={{ position: 'relative', width: '80px', height: '60px', borderRadius: '6px', overflow: 'hidden', border: '1px solid #CBD5E1' }}>
+                                <img
+                                  src={p.thumbnailUrl || p.url}
+                                  alt={`Daună ${pIdx + 1}`}
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleStergePoza(r.id, pIdx)}
+                                  style={{
+                                    position: 'absolute',
+                                    top: '2px',
+                                    right: '2px',
+                                    background: 'rgba(220, 38, 38, 0.85)',
+                                    color: '#FFF',
+                                    border: 'none',
+                                    borderRadius: '50%',
+                                    width: '18px',
+                                    height: '18px',
+                                    fontSize: '10px',
+                                    fontWeight: 'bold',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                  }}
+                                  title="Șterge poza"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '11px', fontStyle: 'italic', color: '#94A3B8' }}>
+                            Nicio fotografie atașată. În caz de zgârieturi sau avarii, încarcă imagini doveditoare pentru raportul de daună.
+                          </div>
+                        )}
+                      </div>
+
                       {/* Observații opționale pentru starea intactă */}
                       {stareOptiune === 'intact' && (
                         <div style={{ marginTop: '10px' }}>
@@ -1133,6 +1311,96 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
                         </div>
                       )}
                     </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* ================= SECȚIUNEA 3: ISTORIC RAPOARTE DAUNĂ & POZE S3 ================= */
+        <div style={styles.sectionContainer}>
+          <div style={{ ...styles.sectionHeaderBanner, background: 'linear-gradient(135deg, #991B1B 0%, #DC2626 100%)' }}>
+            <div>
+              <h2 style={styles.sectionTitle}>
+                📋 Istoric Rapoarte de Daună & Fotografii S3
+              </h2>
+              <p style={styles.sectionSubtitle}>
+                Evidența completă a incidentelor constatate la recepția la ghișeu, cu sume reținute din garanție și dovezi foto stocate în S3.
+              </p>
+            </div>
+            <div style={{ ...styles.sectionCounterBadge, backgroundColor: 'rgba(255, 255, 255, 0.2)' }}>
+              {rapoarteDauna.length} rapoarte înregistrate
+            </div>
+          </div>
+
+          {rapoarteDauna.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={styles.emptyIcon}>🛡️</div>
+              <div style={styles.emptyTitle}>Niciun raport de daună înregistrat</div>
+              <div style={styles.emptyText}>
+                Toate echipamentele returnate până în prezent au fost recepționate în stare excelentă, fără daune sau accesorii lipsă.
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+              {rapoarteDauna.map((rap) => {
+                let pozeArray = []
+                try {
+                  pozeArray = typeof rap.poze_urls === 'string' ? JSON.parse(rap.poze_urls) : (rap.poze_urls || [])
+                } catch (e) {
+                  pozeArray = []
+                }
+
+                return (
+                  <div key={rap.id} style={{ ...styles.deskCard, borderLeft: '4px solid #DC2626' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={styles.cardCodText}>{rap.cod_rezervare}</span>
+                          <span style={{ fontSize: '11px', fontWeight: '800', padding: '3px 8px', borderRadius: '4px', backgroundColor: '#FEE2E2', color: '#B91C1C' }}>
+                            {rap.tip_dauna}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748B', marginTop: '4px' }}>
+                          Înregistrat de operatorul <strong>{rap.operator_nume}</strong> la {new Date(rap.creat_la).toLocaleString('ro-RO')}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '11px', color: '#64748B', fontWeight: '600' }}>Garanție reținută:</div>
+                        <div style={{ fontSize: '16px', fontWeight: '900', color: '#DC2626' }}>
+                          {rap.suma_retinuta} RON
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: '13px', color: '#1E293B', backgroundColor: '#FFF5F5', padding: '10px 14px', borderRadius: '6px', border: '1px solid #FED7D7', marginBottom: '12px' }}>
+                      <strong>Descriere constatare:</strong> {rap.descriere}
+                    </div>
+
+                    {/* Galerie Fotografii din S3 */}
+                    {pozeArray.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: '11px', fontWeight: '700', color: '#64748B', marginBottom: '6px' }}>
+                          Fotografii doveditoare stocate în S3 ({pozeArray.length}):
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                          {pozeArray.map((p, pIdx) => {
+                            const imgSrc = typeof p === 'string' ? p : (p.thumbnailUrl || p.url)
+                            const fullSrc = typeof p === 'string' ? p : p.url
+                            return (
+                              <a key={pIdx} href={fullSrc} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
+                                <img
+                                  src={imgSrc}
+                                  alt={`Dovadă ${pIdx + 1}`}
+                                  style={{ width: '90px', height: '70px', objectFit: 'cover', borderRadius: '6px', border: '1.5px solid #CBD5E1', boxShadow: '0 2px 4px rgba(0,0,0,0.08)' }}
+                                />
+                              </a>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               })}
