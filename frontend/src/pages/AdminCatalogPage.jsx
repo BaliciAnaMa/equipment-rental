@@ -1,4 +1,4 @@
-import { cereConfirmare } from "../components/dialogHelper";
+import { cereConfirmare, arataMesaj } from "../components/dialogHelper";
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { echipamenteApi, adminApi } from '../api/client';
@@ -205,6 +205,13 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
   // Schimbare imediată status operațional (disponibil / mentenanta / indisponibil)
   const handleSchimbaStatusSelect = async (item, statusNou) => {
     if (!statusNou || item.status === statusNou) return;
+    if (statusNou === 'disponibil' && Number(item.stoc_disponibil) <= 0) {
+      await arataMesaj(
+        `Echipamentul „${item.nume}” este Epuizat (0 unități disponibile). Nu poate fi setat ca „disponibil” cât timp stocul disponibil este 0.`,
+        'Echipament epuizat'
+      );
+      return;
+    }
     try {
       setEroare('');
       const res = await adminApi.schimbaStatusEchipament(item.id, statusNou);
@@ -219,6 +226,13 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
   // Toggle rapid Activare / Dezactivare
   const handleSchimbaStatusRapid = async (item) => {
     const statusNou = item.status === 'disponibil' ? 'indisponibil' : 'disponibil';
+    if (statusNou === 'disponibil' && Number(item.stoc_disponibil) <= 0) {
+      await arataMesaj(
+        `Echipamentul „${item.nume}” este Epuizat (0 unități disponibile). Nu poate fi activat ca „disponibil” cât timp stocul disponibil este 0.`,
+        'Echipament epuizat'
+      );
+      return;
+    }
     const actiune = statusNou === 'disponibil' ? 'activezi' : 'dezactivezi';
 
     if (!await cereConfirmare({ title: "Confirmare acțiune", message: `Ești sigur că vrei să ${actiune} echipamentul „${item.nume}”?`, variant: "danger", confirmLabel: "Da, continuă" })) {
@@ -430,7 +444,8 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
               </thead>
               <tbody>
                 {echipamenteFiltrate.map((item) => {
-                  const esteDisponibil = item.status === 'disponibil';
+                  const esteEpuizat = Number(item.stoc_disponibil) <= 0;
+                  const esteDisponibil = item.status === 'disponibil' && !esteEpuizat;
                   const esteMentenanta = item.status === 'mentenanta';
 
                   return (
@@ -500,23 +515,39 @@ export default function AdminCatalogPage({ utilizatorCurent }) {
 
                       {/* Status */}
                       <td style={{ ...styles.td, textAlign: 'center' }}>
-                        <select
-                          value={item.status || 'disponibil'}
-                          onChange={(e) => handleSchimbaStatusSelect(item, e.target.value)}
-                          style={{
-                            ...styles.statusBadge,
-                            cursor: 'pointer',
-                            outline: 'none',
-                            backgroundColor: esteDisponibil ? '#DCFCE7' : (esteMentenanta ? '#FEF3C7' : '#FEE2E2'),
-                            color: esteDisponibil ? '#15803D' : (esteMentenanta ? '#B45309' : '#B91C1C'),
-                            borderColor: esteDisponibil ? '#86EFAC' : (esteMentenanta ? '#FDE68A' : '#FECACA')
-                          }}
-                          title="Schimbă statusul operațional"
-                        >
-                          <option value="disponibil">disponibil</option>
-                          <option value="mentenanta">mentenanta</option>
-                          <option value="indisponibil">indisponibil</option>
-                        </select>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                          {esteEpuizat && (
+                            <span
+                              style={{
+                                ...styles.statusBadge,
+                                backgroundColor: '#FFF7ED',
+                                color: '#C2410C',
+                                borderColor: '#FDBA74',
+                                fontWeight: '800'
+                              }}
+                              title="0 unități disponibile în stoc"
+                            >
+                              Epuizat
+                            </span>
+                          )}
+                          <select
+                            value={item.status || 'disponibil'}
+                            onChange={(e) => handleSchimbaStatusSelect(item, e.target.value)}
+                            style={{
+                              ...styles.statusBadge,
+                              cursor: 'pointer',
+                              outline: 'none',
+                              backgroundColor: esteDisponibil ? '#DCFCE7' : (esteMentenanta ? '#FEF3C7' : '#FEE2E2'),
+                              color: esteDisponibil ? '#15803D' : (esteMentenanta ? '#B45309' : '#B91C1C'),
+                              borderColor: esteDisponibil ? '#86EFAC' : (esteMentenanta ? '#FDE68A' : '#FECACA')
+                            }}
+                            title="Schimbă statusul operațional"
+                          >
+                            <option value="disponibil">disponibil</option>
+                            <option value="mentenanta">mentenanta</option>
+                            <option value="indisponibil">indisponibil</option>
+                          </select>
+                        </div>
                       </td>
 
                       {/* Butoane Acțiuni */}

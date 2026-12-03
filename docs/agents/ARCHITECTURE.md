@@ -6,30 +6,30 @@
 <!-- graffino-agentic:end -->
 
 ## Overview
-Equipment rental web application (RentCam) providing physical unit tracking, multi-tier pricing, and inspection workflows.
-Consists of a React single-page frontend, a NestJS backend REST API, and a MySQL relational database,
-orchestrated using Docker containers for development and deployment (see [DECISIONS.md](DECISIONS.md#D-001)).
+Equipment rental web application (RentCam) providing physical unit tracking, multi-tier pricing, reputation/blacklist management, and inspection workflows.
+Consists of a React 18 + Vite SPA served by Nginx (`frontend/`), a Node.js + Express REST API (`backend/`), a MySQL 8.0 relational database, MinIO S3 object storage (`rentcam-media`), and Mailpit SMTP, orchestrated via Docker Compose.
 
 ```text
-+-------------------+        HTTP / REST        +--------------------+
-|  React Frontend   | ------------------------> |   NestJS Backend   |
-|  (Web Client UI)  | <------------------------ |   (REST API)       |
-+-------------------+                           +--------------------+
-                                                           |
-                                                    SQL / TCP
-                                                           v
-                                                +--------------------+
-                                                |   MySQL Database   |
-                                                | (State & Inventory)|
-                                                +--------------------+
++-------------------+      HTTP / REST (/api/*)     +--------------------+
+|  React SPA / Nginx| ----------------------------> | Node.js + Express  |
+|  (Port 5173 -> 80)| <---------------------------- | (REST API :5000)   |
++-------------------+                               +--------------------+
+        |                                              |       |       |
+        | /rentcam-media/*                             | SQL   | S3    | SMTP
+        v                                              v       v       v
++-------------------+                           +--------+ +-------+ +--------+
+|  MinIO S3 Storage |                           | MySQL8 | | MinIO | |Mailpit |
++-------------------+                           +--------+ +-------+ +--------+
 ```
 
 ## Parts
 | Part | Path | Responsibility | Talks to |
 |---|---|---|---|
-| Frontend | `frontend/` (planned) | UI for Client (catalog/booking), Operator (dispatch/returns/damage), Admin | Backend REST API |
-| Backend | `backend/` (planned) | Domain logic, tiered pricing engine, role authorization, asset tracking | MySQL database, Storage |
-| Database | Docker service | Relational storage of models, serials, rentals, checklists, damage reports | Backend |
+| Frontend | `frontend/` | React + Vite SPA (Client catalog/cart/bookings, Operator desk/returns/stocks, Admin catalog/users/reports) + Nginx reverse proxy | Backend REST API, MinIO S3 proxy |
+| Backend | `backend/` | Express REST API, `pricingEngine.js`, `reputatieService.js`, `lateFeeJob.js`, `s3Storage.js`, `emailService.js`, JWT RBAC | MySQL 8, MinIO S3, Mailpit SMTP |
+| Database | `backend/db/` | MySQL 8.0 relational storage (`utilizatori`, `echipamente`, `unitati_fizice`, `rezervari`, `articole_rezervare`, `rapoarte_dauna`, `categorii`) | Backend |
+| Object Storage | `minio` | S3-compatible bucket `rentcam-media` for equipment photos & damage report evidence + WebP thumbnails | Backend, Nginx |
+| Mailer | `mailpit` | Local SMTP capture (`:1025`) & web UI (`:8025`) for late-fee and handoff/return notifications | Backend |
 
 ## Data flow
 1. **Catalog Browsing & Optimal Quote:** Client browses models -> Frontend calls `POST /api/v1/rentals/quote` -> Backend evaluates 4 tiers (hour, day, weekend, week) -> Returns optimal rate and deposit (see [DECISIONS.md](DECISIONS.md#D-003)).

@@ -403,14 +403,14 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }
 
   // Formatare date calendaristice
-  const formateazaData = async (valoareData) => {
+  const formateazaData = (valoareData) => {
     if (!valoareData) return '-'
     const d = new Date(valoareData)
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
 
   // Filtrare rezervări după căutare
-  const filtreazaDupaTermen = async (lista) => {
+  const filtreazaDupaTermen = (lista) => {
     const q = termenCautare.trim().toLowerCase()
     if (!q) return lista
     return lista.filter((r) => {

@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { echipamenteApi } from '../api/client'
 import { ECHIPAMENTE_DEMO } from '../data/echipamenteDemo'
-import { adaugaInCos } from '../data/cosDemo'
+import { adaugaInCos, cantitateInCosPentruEchipament } from '../data/cosDemo'
+import { arataMesaj } from '../components/dialogHelper.jsx'
 
 const CATEGORII = ['Toate', 'Foto', 'Video Cinema', 'Audio & Podcast', 'Kit-uri']
 const MONTURI = ['Toate monturile', 'Sony E', 'Canon RF', 'Universal']
@@ -105,8 +106,8 @@ export default function CatalogPage({ utilizatorCurent }) {
     }
   }
 
-  // Adăugare în coș cu feedback temporar sau redirecționare spre login dacă nu e logat
-  const handleAdaugaInCos = (echipament) => {
+  // Adăugare în coș cu validare strictă a stocului disponibil real
+  const handleAdaugaInCos = async (echipament) => {
     if ((echipament.status && echipament.status !== 'disponibil') || Number(echipament.disponibile) <= 0) {
       return
     }
@@ -115,7 +116,25 @@ export default function CatalogPage({ utilizatorCurent }) {
       return
     }
 
-    adaugaInCos(echipament, tipTarif)
+    const stocDisponibil = Math.max(0, Number(echipament.disponibile ?? 0))
+    const cantitateInCos = cantitateInCosPentruEchipament(echipament.id)
+    if (cantitateInCos >= stocDisponibil || cantitateInCos + 1 > stocDisponibil) {
+      await arataMesaj(
+        `Nu mai sunt unități disponibile pentru "${echipament.nume}" (ai deja ${cantitateInCos} din ${stocDisponibil} disponibile în coș).`,
+        'Stoc insuficient'
+      )
+      return
+    }
+
+    const rezultat = adaugaInCos(echipament, tipTarif, 1)
+    if (!rezultat.ok) {
+      await arataMesaj(
+        `Nu mai sunt unități disponibile pentru "${echipament.nume}" (ai deja ${rezultat.cantitateInCos} din ${rezultat.stocDisponibil} disponibile în coș).`,
+        'Stoc insuficient'
+      )
+      return
+    }
+
     setFeedbackAdaugat((prev) => ({ ...prev, [echipament.id]: true }))
 
     setTimeout(() => {

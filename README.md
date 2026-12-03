@@ -1,5 +1,6 @@
 # RentCam — Platformă de Închiriere Echipamente Foto, Video & Audio
 
+> **Live URL (HTTPS):** [https://route-computing-boxed-dale.trycloudflare.com](https://route-computing-boxed-dale.trycloudflare.com)  
 > Aplicație web completă dedicată companiilor de producție, cineaștilor independenți, fotografilor și creatorilor de conținut pentru rezervarea, gestionarea și urmărirea inventarului de echipamente profesionale.
 
 ---

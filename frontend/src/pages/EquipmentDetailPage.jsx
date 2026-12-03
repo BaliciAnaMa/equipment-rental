@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { echipamenteApi } from '../api/client'
 import { ECHIPAMENTE_DEMO } from '../data/echipamenteDemo'
-import { adaugaInCos } from '../data/cosDemo'
+import { adaugaInCos, cantitateInCosPentruEchipament } from '../data/cosDemo'
+import { arataMesaj } from '../components/dialogHelper.jsx'
 
 const PALIERI_TARIF = [
   { id: '1 Zi', titlu: '1 Zi (24 ore)', detaliu: 'Standard' },
@@ -130,15 +131,33 @@ export default function EquipmentDetailPage({ utilizatorCurent }) {
       ? 'MENTENANȚĂ'
       : 'EPUIZAT'
 
-  // Adăugare în coș cu feedback temporar sau redirecționare spre login dacă nu e logat
-  const handleAdaugareInCos = () => {
+  // Adăugare în coș cu validare strictă a stocului disponibil real
+  const handleAdaugareInCos = async () => {
     if (esteEpuizat) return
     if (!utilizatorCurent) {
       navigate('/login')
       return
     }
 
-    adaugaInCos(echipament, tipTarifSelectat)
+    const stocDisponibil = Math.max(0, Number(echipament.disponibile ?? 0))
+    const cantitateInCos = cantitateInCosPentruEchipament(echipament.id)
+    if (cantitateInCos >= stocDisponibil || cantitateInCos + 1 > stocDisponibil) {
+      await arataMesaj(
+        `Nu mai sunt unități disponibile pentru "${echipament.nume}" (ai deja ${cantitateInCos} din ${stocDisponibil} disponibile în coș).`,
+        'Stoc insuficient'
+      )
+      return
+    }
+
+    const rezultat = adaugaInCos(echipament, tipTarifSelectat, 1)
+    if (!rezultat.ok) {
+      await arataMesaj(
+        `Nu mai sunt unități disponibile pentru "${echipament.nume}" (ai deja ${rezultat.cantitateInCos} din ${rezultat.stocDisponibil} disponibile în coș).`,
+        'Stoc insuficient'
+      )
+      return
+    }
+
     setMesajAdaugat(true)
 
     setTimeout(() => {

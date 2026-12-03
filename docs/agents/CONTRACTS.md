@@ -9,30 +9,27 @@
 <!-- graffino-agentic:end -->
 
 ## Index
-- C-001 · Equipment rental management REST API · provided · _proposed_
+- C-001 · Equipment rental management REST API · provided
 
 ---
 
 ## Provided
 
 ### C-001 · Equipment rental management REST API
-- **Status:** proposed
-- **Interface:** HTTP REST API (NestJS backend service)
-- **Consumers:** React frontend web client
-- **Shape:** JSON request and response payloads with endpoints:
-  - `GET /api/v1/equipment-models` (catalog listing with filters, pagination, and date availability)
-  - `GET /api/v1/equipment-models/:id` (model details, photo gallery, specs, tiered rates, kit items)
-  - `POST /api/v1/rentals/quote` (optimal price calculation across hour/day/weekend/week tiers + deposit)
-  - `POST /api/v1/rentals` (create reservation order)
-  - `GET /api/v1/rentals` (customer booking list / operator dispatch schedule)
-  - `POST /api/v1/rentals/:id/checkout` (assign serials, verify kit checklist, handoff units)
-  - `POST /api/v1/rentals/:id/checkin` (partial/full return, verify kit checklist, calculate late fee)
-  - `POST /api/v1/rentals/:id/damage-reports` (multipart/form-data with photos, severity, deposit impact)
-  - `GET /api/v1/physical-units` (manage physical assets, serial numbers, operational states)
-  - `PATCH /api/v1/physical-units/:id/maintenance` (lock/unlock physical unit for turnover/repairs)
-- **Rules:** Versioned under `/api/v1/`, JWT Bearer token authentication with role guards (`client`, `operator`, `admin`), standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `422`).
-- **Evidence:** Planned NestJS REST backend service.
-- **Source:** user · confidence high
+- **Status:** approved
+- **Confirmed:** 2026-12-03
+- **Interface:** HTTP REST API (Node.js / Express backend service, port `5000`, proxy Nginx `/api/*`)
+- **Consumers:** React SPA frontend (`frontend/src/api/client.js`)
+- **Shape:** JSON request and response payloads (plus `multipart/form-data` for S3 image uploads), documented completely in [API.md](../../API.md):
+  - `/api/auth/*`: `POST /register`, `POST /login`, `GET /me`, `POST /forgot-password`, `POST /reset-password`
+  - `/api/echipamente/*`: `GET /categorii`, `GET /`, `GET /disponibilitate`, `GET /:id`, `PATCH /:id/stoc`
+  - `/api/rezervari/*`: `GET /mele`, `POST /`, `PATCH /:id/anulare`, `GET /toate`, `PATCH /:id/status`
+  - `/api/operator/*`: `GET /rezervari`, `POST /upload-dauna`, `GET /unitati`, `POST /rezervari/:id/predare`, `POST /rezervari/:id/retur-partial`, `GET /rapoarte-dauna`
+  - `/api/admin/*`: `POST /upload-imagine`, CRUD `/echipamente`, `POST /categorii`, `/utilizatori/*` (`aproba`, `revoca-operator`, `rol`, `blacklist`), `GET /rapoarte`, `POST /ruleaza-job-intarzieri`
+  - `GET /api/health`
+- **Rules:** Versioned under `/api/`, JWT Bearer token authentication (`verificaToken`) with role guards (`client`, `operator`, `admin`), standard HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`).
+- **Evidence:** Implemented in `backend/src/index.js` and `backend/src/routes/*.js`; verified by `backend/tests/p04.test.js` and live Docker Compose stack.
+- **Source:** code · confidence high
 
 ## Consumed
 

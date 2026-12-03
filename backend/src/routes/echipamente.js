@@ -55,6 +55,78 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/echipamente/disponibilitate — calculează stocul disponibil real pe un interval [data_ridicare, data_predare]
+router.get('/disponibilitate', async (req, res) => {
+  try {
+    const { data_ridicare, data_predare, ids } = req.query;
+    const azi = new Date().toISOString().slice(0, 10);
+
+    let queryEq = 'SELECT id, stoc_total, stoc_disponibil, status FROM echipamente';
+    const paramsEq = [];
+    if (ids && String(ids).trim()) {
+      const idList = String(ids)
+        .split(',')
+        .map((x) => parseInt(x.trim(), 10))
+        .filter((n) => !isNaN(n) && n > 0);
+      if (idList.length > 0) {
+        queryEq += ' WHERE id IN (?)';
+        paramsEq.push(idList);
+      }
+    }
+
+    const [echipamente] = await pool.query(queryEq, paramsEq);
+    const disponibilitate = {};
+
+    const areIntervalValid =
+      data_ridicare &&
+      data_predare &&
+      /^\d{4}-\d{2}-\d{2}$/.test(data_ridicare) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(data_predare) &&
+      data_predare > data_ridicare;
+
+    const mapRezervate = {};
+    if (areIntervalValid && echipamente.length > 0) {
+      const eqIds = echipamente.map((e) => e.id);
+      const [overlapRows] = await pool.query(
+        `SELECT ar.echipament_id, COALESCE(SUM(ar.cantitate), 0) AS cantitate_rezervata
+         FROM articole_rezervare ar
+         JOIN rezervari r ON ar.rezervare_id = r.id
+         WHERE ar.echipament_id IN (?)
+           AND r.status IN ('in_asteptare', 'confirmata', 'predata')
+           AND r.data_ridicare < ?
+           AND r.data_predare > ?
+         GROUP BY ar.echipament_id`,
+        [eqIds, data_predare, data_ridicare]
+      );
+      for (const row of overlapRows) {
+        mapRezervate[row.echipament_id] = Number(row.cantitate_rezervata || 0);
+      }
+    }
+
+    for (const eq of echipamente) {
+      if (eq.status !== 'disponibil') {
+        disponibilitate[eq.id] = 0;
+        continue;
+      }
+      if (!areIntervalValid) {
+        disponibilitate[eq.id] = Math.max(0, Number(eq.stoc_disponibil || 0));
+        continue;
+      }
+      const rezervate = mapRezervate[eq.id] || 0;
+      let stocInterval = Math.max(0, Number(eq.stoc_total || 0) - rezervate);
+      if (data_ridicare === azi) {
+        stocInterval = Math.min(stocInterval, Math.max(0, Number(eq.stoc_disponibil || 0)));
+      }
+      disponibilitate[eq.id] = stocInterval;
+    }
+
+    return res.json({ disponibilitate });
+  } catch (err) {
+    console.error('Eroare la calculul disponibilității pe interval:', err);
+    return res.status(500).json({ mesaj: 'Eroare internă la verificarea disponibilității.' });
+  }
+});
+
 // GET /api/echipamente/:id — returnează detaliile unui singur echipament
 router.get('/:id', async (req, res) => {
   try {

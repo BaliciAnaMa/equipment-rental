@@ -117,6 +117,14 @@ export const echipamenteApi = {
     return await cerereApi(`/echipamente/${id}`);
   },
 
+  async disponibilitateInterval(dataRidicare, dataPredare, ids = []) {
+    const params = new URLSearchParams();
+    if (dataRidicare) params.append('data_ridicare', dataRidicare);
+    if (dataPredare) params.append('data_predare', dataPredare);
+    if (Array.isArray(ids) && ids.length > 0) params.append('ids', ids.join(','));
+    return await cerereApi(`/echipamente/disponibilitate?${params.toString()}`);
+  },
+
   async actualizeazaStoc(id, { stoc_total, stoc_disponibil, status }) {
     return await cerereApi(`/echipamente/${id}/stoc`, {
       method: 'PATCH',

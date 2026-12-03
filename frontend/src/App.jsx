@@ -18,7 +18,7 @@ import { obtineUtilizatorCurent } from './data/utilizatoriDemo'
 import './styles/theme.css'
 
 export default function App() {
-  const [utilizatorCurent, setUtilizatorCurent] = useState(null)
+  const [utilizatorCurent, setUtilizatorCurent] = useState(() => obtineUtilizatorCurent())
 
   // Sincronizare stare utilizator la inițializare
   useEffect(() => {

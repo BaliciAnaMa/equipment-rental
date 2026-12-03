@@ -44,15 +44,48 @@ export function calculeazaPretUnitar(articol) {
   }
 }
 
-// Adaugă un echipament în coș (dacă există același echipament cu același tarif, crește cantitatea)
-export function adaugaInCos(echipament, tipTarif = '1 Zi') {
+// Numărul total de unități din coș pentru un anumit echipament (indiferent de tariful ales)
+export function cantitateInCosPentruEchipament(echipamentId) {
   const cos = citesteCos()
+  return cos
+    .filter(item => String(item.id) === String(echipamentId))
+    .reduce((total, item) => total + (Number(item.cantitate) || 1), 0)
+}
+
+// Adaugă un echipament în coș respectând strict stocul disponibil real
+export function adaugaInCos(echipament, tipTarif = '1 Zi', cantitateDeAdaugat = 1) {
+  const cos = citesteCos()
+  const stocDisponibil = Math.max(
+    0,
+    Number(echipament.disponibile ?? echipament.stoc_disponibil ?? 0)
+  )
+  const cantitateInCos = cos
+    .filter(item => String(item.id) === String(echipament.id))
+    .reduce((total, item) => total + (Number(item.cantitate) || 1), 0)
+
+  if (
+    stocDisponibil <= 0 ||
+    cantitateInCos >= stocDisponibil ||
+    cantitateInCos + cantitateDeAdaugat > stocDisponibil
+  ) {
+    return {
+      ok: false,
+      cos,
+      stocDisponibil,
+      cantitateInCos
+    }
+  }
+
   const indexExistent = cos.findIndex(
-    item => item.id === echipament.id && item.tipTarif === tipTarif
+    item => String(item.id) === String(echipament.id) && item.tipTarif === tipTarif
   )
 
   if (indexExistent >= 0) {
-    cos[indexExistent].cantitate = (cos[indexExistent].cantitate || 1) + 1
+    cos[indexExistent].cantitate = (Number(cos[indexExistent].cantitate) || 1) + cantitateDeAdaugat
+    cos[indexExistent].disponibile = stocDisponibil
+    if (echipament.stoc_total !== undefined) {
+      cos[indexExistent].stoc_total = Number(echipament.stoc_total)
+    }
   } else {
     cos.push({
       id: echipament.id,
@@ -63,34 +96,62 @@ export function adaugaInCos(echipament, tipTarif = '1 Zi') {
       pretWeekend: echipament.pretWeekend,
       pretSaptamana: echipament.pretSaptamana,
       garantie: echipament.garantie,
+      imagine_url: echipament.imagine_url || null,
+      disponibile: stocDisponibil,
+      stoc_total: Number(echipament.stoc_total ?? stocDisponibil),
       tipTarif: tipTarif,
-      cantitate: 1
+      cantitate: cantitateDeAdaugat
     })
   }
 
   salveazaCos(cos)
-  return cos
+  return {
+    ok: true,
+    cos,
+    stocDisponibil,
+    cantitateInCos: cantitateInCos + cantitateDeAdaugat
+  }
 }
 
-// Modifică cantitatea unui produs (dacă e <= 0, îl elimină complet)
-export function actualizeazaCantitate(echipamentId, tipTarif, nouaCantitate) {
+// Modifică cantitatea unui produs (dacă e <= 0, îl elimină complet; dacă depășește stocMaxim, blochează)
+export function actualizeazaCantitate(echipamentId, tipTarif, nouaCantitate, stocMaxim) {
   let cos = citesteCos()
 
   if (nouaCantitate <= 0) {
     cos = cos.filter(
-      item => !(item.id === echipamentId && item.tipTarif === tipTarif)
+      item => !(String(item.id) === String(echipamentId) && item.tipTarif === tipTarif)
     )
-  } else {
-    const index = cos.findIndex(
-      item => item.id === echipamentId && item.tipTarif === tipTarif
-    )
-    if (index >= 0) {
-      cos[index].cantitate = nouaCantitate
+    salveazaCos(cos)
+    return { ok: true, cos }
+  }
+
+  if (stocMaxim !== undefined && stocMaxim !== null) {
+    const maxim = Math.max(0, Number(stocMaxim))
+    const alteTarifeCantitate = cos
+      .filter(
+        item => String(item.id) === String(echipamentId) && item.tipTarif !== tipTarif
+      )
+      .reduce((total, item) => total + (Number(item.cantitate) || 1), 0)
+
+    if (alteTarifeCantitate + nouaCantitate > maxim) {
+      return {
+        ok: false,
+        cos,
+        stocDisponibil: maxim,
+        cantitateInCos: alteTarifeCantitate + (Number(cos.find(i => String(i.id) === String(echipamentId) && i.tipTarif === tipTarif)?.cantitate) || 0)
+      }
     }
   }
 
+  const index = cos.findIndex(
+    item => String(item.id) === String(echipamentId) && item.tipTarif === tipTarif
+  )
+  if (index >= 0) {
+    cos[index].cantitate = nouaCantitate
+  }
+
   salveazaCos(cos)
-  return cos
+  return { ok: true, cos }
 }
 
 // Șterge complet un articol din coș după id și tarif

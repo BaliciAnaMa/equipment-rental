@@ -283,7 +283,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
     })
   }, [echipamente, cautare, categorieFiltru, doarCritic])
 
-  const formateazaData = async (dataStr) => {
+  const formateazaData = (dataStr) => {
     if (!dataStr) return '-'
     const d = new Date(dataStr)
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })

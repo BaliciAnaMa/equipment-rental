@@ -6,7 +6,8 @@ export default function ConfirmModal({
   message,
   confirmLabel = "Confirmă",
   cancelLabel = "Anulează",
-  variant = "primary", // primary | danger | success
+  variant = "primary", // primary | danger | success | info
+  hideCancel = false,
   showInput = false,
   inputLabel = "Motiv (opțional)",
   inputPlaceholder = "",
@@ -34,7 +35,8 @@ export default function ConfirmModal({
   const btnColors = {
     primary: { background: "linear-gradient(135deg, #F97316, #EA580C)", color: "#FFF", border: "none" },
     danger: { backgroundColor: "#DC2626", color: "#FFF", border: "none" },
-    success: { backgroundColor: "#16A34A", color: "#FFF", border: "none" }
+    success: { backgroundColor: "#16A34A", color: "#FFF", border: "none" },
+    info: { background: "linear-gradient(135deg, #E11D48, #EA580C)", color: "#FFF", border: "none" }
   };
 
   return (
@@ -107,22 +109,24 @@ export default function ConfirmModal({
         )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-          <button
-            type="button"
-            onClick={onCancel}
-            style={{
-              padding: "9px 16px",
-              borderRadius: "8px",
-              border: "1.5px solid #CBD5E1",
-              backgroundColor: "#F8FAFC",
-              color: "#334155",
-              fontSize: "13px",
-              fontWeight: "700",
-              cursor: "pointer"
-            }}
-          >
-            {cancelLabel}
-          </button>
+          {!hideCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              style={{
+                padding: "9px 16px",
+                borderRadius: "8px",
+                border: "1.5px solid #CBD5E1",
+                backgroundColor: "#F8FAFC",
+                color: "#334155",
+                fontSize: "13px",
+                fontWeight: "700",
+                cursor: "pointer"
+              }}
+            >
+              {cancelLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onConfirm?.(valoare)}

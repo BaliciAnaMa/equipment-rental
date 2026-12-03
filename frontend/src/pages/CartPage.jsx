@@ -3,13 +3,15 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   citesteCos,
   actualizeazaCantitate,
+  cantitateInCosPentruEchipament,
   stergeDinCos,
   golesteCos,
   calculeazaPretUnitar,
   NUME_EVENIMENT_COS
 } from '../data/cosDemo'
-import { rezervariApi } from '../api/client'
+import { rezervariApi, echipamenteApi } from '../api/client'
 import { adaugaRezervare } from '../data/rezervariDemo'
+import { arataMesaj } from '../components/dialogHelper.jsx'
 
 function formatDataLocal(d) {
   const y = d.getFullYear()
@@ -36,6 +38,7 @@ export default function CartPage({ utilizatorCurent }) {
   const [observatii, setObservatii] = useState('')
   const [eroare, setEroare] = useState('')
   const [seTrimite, setSeTrimite] = useState(false)
+  const [stocPeInterval, setStocPeInterval] = useState({})
 
   // Sincronizare la montare și la schimbări
   const actualizeazaStareCos = () => {
@@ -74,8 +77,80 @@ export default function CartPage({ utilizatorCurent }) {
     return acc + item.garantie * item.cantitate
   }, 0)
 
-  // Modificare cantitate
-  const handleSchimbaCantitate = (item, delta) => {
+  // Verifică stocul disponibil real din backend pentru intervalul [dataRidicare, dataPredare]
+  const cheieIdsCos = articoleCos.map((item) => item.id).sort().join(',')
+
+  useEffect(() => {
+    let montat = true
+    if (!utilizatorCurent || articoleCos.length === 0) return
+
+    async function verificaStocInterval() {
+      const idsUnice = [...new Set(articoleCos.map((item) => item.id))]
+      if (idsUnice.length === 0) return
+
+      try {
+        const res = await echipamenteApi.disponibilitateInterval(dataRidicare, dataPredare, idsUnice)
+        if (!montat || !res || !res.disponibilitate) return
+        setStocPeInterval(res.disponibilitate)
+
+        // Dacă vreun echipament din coș depășește stocul disponibil pe noul interval, notificăm utilizatorul
+        const depasiri = []
+        for (const id of idsUnice) {
+          const stocDisp = res.disponibilitate[id]
+          if (stocDisp === undefined) continue
+          const cantInCos = cantitateInCosPentruEchipament(id)
+          if (cantInCos > Number(stocDisp)) {
+            const art = articoleCos.find((a) => String(a.id) === String(id))
+            depasiri.push(`${art?.nume || `Echipament #${id}`}: ai ${cantInCos} în coș, dar doar ${stocDisp} disponibile pentru intervalul ales`)
+          }
+        }
+        if (depasiri.length > 0 && dataRidicare && dataPredare && dataPredare > dataRidicare) {
+          await arataMesaj(
+            `Stoc insuficient pentru perioada selectată (${dataRidicare} – ${dataPredare}):\n• ${depasiri.join('\n• ')}`,
+            'Disponibilitate pe interval'
+          )
+        }
+      } catch {
+        // Fallback: folosim stocul curent de pe item dacă endpoint-ul nu răspunde
+      }
+    }
+
+    verificaStocInterval()
+    return () => {
+      montat = false
+    }
+  }, [utilizatorCurent, dataRidicare, dataPredare, cheieIdsCos])
+
+  // Stocul disponibil real pentru un articol (prioritar pe interval, fallback pe stocul salvat)
+  const obtineStocDisponibil = (item) => {
+    if (stocPeInterval && stocPeInterval[item.id] !== undefined) {
+      return Math.max(0, Number(stocPeInterval[item.id]))
+    }
+    return Math.max(0, Number(item.disponibile ?? item.stoc_total ?? 0))
+  }
+
+  // Modificare cantitate cu validare strictă a stocului disponibil real
+  const handleSchimbaCantitate = async (item, delta) => {
+    if (delta > 0) {
+      const stocDisponibil = obtineStocDisponibil(item)
+      const cantitateInCos = cantitateInCosPentruEchipament(item.id)
+      if (cantitateInCos >= stocDisponibil || cantitateInCos + delta > stocDisponibil) {
+        await arataMesaj(
+          `Nu mai sunt unități disponibile pentru "${item.nume}" în intervalul selectat (ai deja ${cantitateInCos} din ${stocDisponibil} disponibile în coș).`,
+          'Stoc insuficient'
+        )
+        return
+      }
+      const res = actualizeazaCantitate(item.id, item.tipTarif, item.cantitate + delta, stocDisponibil)
+      if (!res.ok) {
+        await arataMesaj(
+          `Nu mai sunt unități disponibile pentru "${item.nume}" în intervalul selectat (ai deja ${res.cantitateInCos} din ${res.stocDisponibil} disponibile în coș).`,
+          'Stoc insuficient'
+        )
+      }
+      return
+    }
+
     actualizeazaCantitate(item.id, item.tipTarif, item.cantitate + delta)
   }
 
@@ -107,6 +182,18 @@ export default function CartPage({ utilizatorCurent }) {
     if (dataPredare <= dataRidicare) {
       setEroare('Data de predare (retur) trebuie să fie strict după data de ridicare.')
       return
+    }
+
+    for (const item of articoleCos) {
+      const stocDisponibil = obtineStocDisponibil(item)
+      const cantitateInCos = cantitateInCosPentruEchipament(item.id)
+      if (cantitateInCos > stocDisponibil) {
+        await arataMesaj(
+          `Nu mai sunt suficiente unități disponibile pentru "${item.nume}" în intervalul selectat (ai ${cantitateInCos} în coș, disponibile: ${stocDisponibil}).`,
+          'Stoc insuficient'
+        )
+        return
+      }
     }
 
     setSeTrimite(true)
