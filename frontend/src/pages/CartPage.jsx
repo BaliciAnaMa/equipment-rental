@@ -12,6 +12,7 @@ import {
 import { rezervariApi, echipamenteApi } from '../api/client'
 import { adaugaRezervare } from '../data/rezervariDemo'
 import { arataMesaj } from '../components/dialogHelper.jsx'
+import { normalizeazaUrlImagine } from '../utils/formatare'
 
 function formatDataLocal(d) {
   const y = d.getFullYear()
@@ -307,7 +308,7 @@ export default function CartPage({ utilizatorCurent }) {
                     <div style={styles.cartThumbBox}>
                       {item.imagine_url ? (
                         <img
-                          src={item.imagine_url}
+                          src={normalizeazaUrlImagine(item.imagine_url)}
                           alt={item.nume}
                           style={styles.cartThumbImg}
                           onError={(e) => {

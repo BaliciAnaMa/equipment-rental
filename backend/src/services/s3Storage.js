@@ -14,7 +14,7 @@ const sharp = require('sharp');
 const path = require('path');
 
 const S3_ENDPOINT = process.env.S3_ENDPOINT || 'http://minio:9000';
-const S3_PUBLIC_URL = process.env.S3_PUBLIC_URL || 'http://localhost:9000';
+const S3_PUBLIC_URL = process.env.S3_PUBLIC_URL || '/rentcam-media';
 const S3_REGION = process.env.S3_REGION || 'eu-central-1';
 const S3_BUCKET = process.env.S3_BUCKET || 'rentcam-media';
 const S3_ACCESS_KEY = process.env.S3_ACCESS_KEY || 'rentcam_minio';

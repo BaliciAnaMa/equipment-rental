@@ -1,7 +1,26 @@
 // frontend/src/api/client.js
 // Client API centralizat pentru comunicarea cu backend-ul Express
 
+import { normalizeazaUrlImagine } from '../utils/formatare';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+function normalizeazaMediaInObiect(val) {
+  if (typeof val === 'string') {
+    return normalizeazaUrlImagine(val);
+  }
+  if (Array.isArray(val)) {
+    return val.map(normalizeazaMediaInObiect);
+  }
+  if (val && typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      out[k] = normalizeazaMediaInObiect(v);
+    }
+    return out;
+  }
+  return val;
+}
 const CHEIE_STORAGE_TOKEN = 'rentcam_jwt_token';
 const CHEIE_STORAGE_UTILIZATOR = 'rentcam_utilizator_curent';
 
@@ -48,7 +67,7 @@ export async function cerereApi(endpoint, optiuni = {}) {
     throw eroare;
   }
 
-  return date;
+  return normalizeazaMediaInObiect(date);
 }
 
 // Servicii API: Autentificare

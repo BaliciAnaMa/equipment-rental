@@ -191,6 +191,7 @@ const styles = {
     margin: '0 auto',
     padding: '14px 24px',
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '20px'
@@ -232,6 +233,7 @@ const styles = {
   },
   navLinks: {
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: '16px'
   },

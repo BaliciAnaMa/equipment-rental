@@ -55,13 +55,14 @@ export default function ConfirmModal({
       onClick={onCancel}
     >
       <div
+        className="rc-modal-card"
         style={{
           backgroundColor: "#FFFFFF",
           borderRadius: "16px",
           border: "1.5px solid #FED7AA",
           boxShadow: "0 20px 40px rgba(15, 23, 42, 0.2)",
           maxWidth: "460px",
-          width: "100%",
+          width: "92%",
           padding: "24px",
           color: "#0F172A"
         }}

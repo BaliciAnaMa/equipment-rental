@@ -14,3 +14,11 @@ export function obtineRolClient(rez) {
     ? 'operator'
     : 'client';
 }
+
+/** Convertește orice URL intern MinIO (localhost:9000 / minio:9000) în cale relativă /rentcam-media/... */
+export function normalizeazaUrlImagine(url) {
+  if (!url || typeof url !== 'string') return url;
+  return url
+    .replace(/^https?:\/\/(localhost|127\.0\.0\.1|minio):9000\/rentcam-media\//i, '/rentcam-media/')
+    .replace(/^https?:\/\/(localhost|127\.0\.0\.1|minio):9000\//i, '/rentcam-media/');
+}
