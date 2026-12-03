@@ -48,9 +48,10 @@ jobs:
         run: npm ci
       - name: Initialize MySQL schema & seeds
         run: |
+          MYSQL_CID=$(docker ps --filter "ancestor=mysql:8.0" --format "{{.ID}}" | head -n 1)
           for f in backend/db/*.sql; do
             echo "Running $f..."
-            mysql -h 127.0.0.1 -P 3306 -uroot -proot_pass rentcam_db < "$f"
+            docker exec -i "$MYSQL_CID" mysql -uroot -proot_pass --default-character-set=utf8mb4 rentcam_db < "$f"
           done
       - name: Run backend tests
         working-directory: backend
