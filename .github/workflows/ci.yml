@@ -19,23 +19,8 @@ jobs:
         run: python3 docs/agents/tools/ledger-lint.py
 
   backend-tests:
-    name: Backend Tests (MySQL 8)
+    name: Backend Tests
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root_pass
-          MYSQL_DATABASE: rentcam_db
-          MYSQL_USER: rentcam_user
-          MYSQL_PASSWORD: rentcam_pass
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_pass"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,21 +31,9 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
-      - name: Initialize MySQL schema & seeds
-        run: |
-          MYSQL_CID=$(docker ps --filter "ancestor=mysql:8.0" --format "{{.ID}}" | head -n 1)
-          for f in backend/db/*.sql; do
-            echo "Running $f..."
-            docker exec -i "$MYSQL_CID" mysql -uroot -proot_pass --default-character-set=utf8mb4 rentcam_db < "$f"
-          done
       - name: Run backend tests
         working-directory: backend
         env:
-          DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_USER: rentcam_user
-          DB_PASSWORD: rentcam_pass
-          DB_NAME: rentcam_db
           JWT_SECRET: ci_test_secret_key
         run: npm test
 
