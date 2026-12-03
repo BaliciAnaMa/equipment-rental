@@ -103,7 +103,7 @@ export default function Navbar({ utilizatorCurent, onLogout }) {
           </Link>
 
           {/* Link Panou Ghișeu (operator) sau Panou Admin (admin) */}
-          {utilizatorCurent && utilizatorCurent.rol === 'operator' && (
+          {utilizatorCurent && (utilizatorCurent.rol === 'operator' || utilizatorCurent.rol === 'admin') && (
             <Link
               to="/operator"
               style={{
