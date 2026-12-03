@@ -1,3 +1,4 @@
+import { arataMesaj } from "../components/dialogHelper.jsx";
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { echipamenteApi, rezervariApi } from '../api/client'
@@ -97,7 +98,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
   }, [utilizatorCurent])
 
   // Modificare valori în formularul inline cu plafonare strictă stoc_disponibil <= stoc_total
-  const handleSchimbaCamp = (id, camp, valoare) => {
+  const handleSchimbaCamp = async (id, camp, valoare) => {
     setStareEditare((prev) => {
       const curent = prev[id] || {}
       let val = valoare
@@ -144,7 +145,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
   }
 
   // Incrementare / decrementare rapidă cu respectare stoc_disponibil <= stoc_total
-  const handleAjusteazaNumar = (id, camp, delta) => {
+  const handleAjusteazaNumar = async (id, camp, delta) => {
     setStareEditare((prev) => {
       const curent = prev[id] || {}
       let stocTot = curent.stoc_total !== undefined ? curent.stoc_total : 0
@@ -189,7 +190,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
     if (!editat) return
 
     if (editat.stoc_disponibil > editat.stoc_total) {
-      alert(`Eroare de validare: Stocul disponibil (${editat.stoc_disponibil}) nu poate fi mai mare decât stocul total (${editat.stoc_total})!`)
+      await arataMesaj(`Eroare de validare: Stocul disponibil (${editat.stoc_disponibil}) nu poate fi mai mare decât stocul total (${editat.stoc_total})!`)
       return
     }
 
@@ -228,7 +229,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
       setTimeout(() => setMesajSucces(''), 4000)
     } catch (err) {
       console.error('Eroare la salvare stoc:', err)
-      alert(`Eroare la salvare: ${err.message}`)
+      await arataMesaj(`Eroare la salvare: ${err.message}`)
       setStareEditare((prev) => ({
         ...prev,
         [id]: { ...prev[id], seSalveaza: false }
@@ -282,7 +283,7 @@ export default function OperatorStocuriPage({ utilizatorCurent }) {
     })
   }, [echipamente, cautare, categorieFiltru, doarCritic])
 
-  const formateazaData = (dataStr) => {
+  const formateazaData = async (dataStr) => {
     if (!dataStr) return '-'
     const d = new Date(dataStr)
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })

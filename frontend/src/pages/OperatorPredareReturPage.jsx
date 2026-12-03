@@ -1,3 +1,4 @@
+import { arataMesaj } from "../components/dialogHelper.jsx";
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { rezervariApi, operatorApi } from '../api/client'
@@ -78,7 +79,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
         }
       })
     } catch (err) {
-      alert(`Eroare la încărcarea fotografiei de daună în S3: ${err.message}`)
+      await arataMesaj(`Eroare la încărcarea fotografiei de daună în S3: ${err.message}`)
     } finally {
       setSeIncarcaPoza(prev => ({ ...prev, [rezervareId]: false }))
       // Reset input
@@ -86,7 +87,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
     }
   }
 
-  const handleStergePoza = (rezervareId, idx) => {
+  const handleStergePoza = async (rezervareId, idx) => {
     setPozeIncarcate(prev => {
       const curent = prev[rezervareId] || []
       return {
@@ -137,7 +138,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }, [utilizatorCurent])
 
   // Toggle verificare predare
-  const handleToggleChecklistPredare = (rezervareId, cheie) => {
+  const handleToggleChecklistPredare = async (rezervareId, cheie) => {
     setChecklistPredare((prev) => {
       const curent = prev[rezervareId] || { actIdentitate: false, accesorii: false, garantie: false }
       return {
@@ -151,7 +152,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }
 
   // Schimbare opțiune stare echipamente la retur ('intact', 'partial', 'total')
-  const handleSelectOptiuneStareRetur = (rezervareId, optiune, totalGarantie) => {
+  const handleSelectOptiuneStareRetur = async (rezervareId, optiune, totalGarantie) => {
     setStareRetur((prev) => {
       const curent = prev[rezervareId] || {
         stareOptiune: 'intact',
@@ -193,7 +194,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }
 
   // Toggle defect în grila de constatare
-  const handleToggleDefectConstatare = (rezervareId, defectId, totalGarantie) => {
+  const handleToggleDefectConstatare = async (rezervareId, defectId, totalGarantie) => {
     setStareRetur((prev) => {
       const curent = prev[rezervareId] || {
         stareOptiune: 'partial',
@@ -261,7 +262,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }
 
   // Schimbare ajustare manuală sumă
-  const handleAjustareManualaSuma = (rezervareId, valoare, totalGarantie) => {
+  const handleAjustareManualaSuma = async (rezervareId, valoare, totalGarantie) => {
     const totGarantie = Number(totalGarantie) || 0
     let numVal = valoare === '' ? '' : Number(valoare)
     if (typeof numVal === 'number' && !isNaN(numVal)) {
@@ -301,7 +302,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
   }
 
   // Modificare observații retur
-  const handleChangeObservatiiRetur = (rezervareId, val) => {
+  const handleChangeObservatiiRetur = async (rezervareId, val) => {
     setStareRetur((prev) => {
       const curent = prev[rezervareId] || {
         stareOptiune: 'intact',
@@ -334,7 +335,7 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
       await incarcaDate()
       setTimeout(() => setMesajSucces(''), 4500)
     } catch (err) {
-      alert(`Eroare la confirmarea predării: ${err.message}`)
+      await arataMesaj(`Eroare la confirmarea predării: ${err.message}`)
     } finally {
       setSeProceseazaId(null)
     }
@@ -356,18 +357,18 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
     if (stareOptiune === 'total') {
       sumaFinalaRetinuta = totalGarantie
       if (!observatii || !observatii.trim()) {
-        alert('Completează obligatoriu motivul avariei majore / pieselor nereturnate în câmpul de observații.')
+        await arataMesaj('Completează obligatoriu motivul avariei majore / pieselor nereturnate în câmpul de observații.')
         return
       }
     } else if (stareOptiune === 'partial') {
       const valNum = Number(sumaRetinuta)
       if (isNaN(valNum) || valNum <= 0 || valNum > totalGarantie) {
-        alert(`Suma reținută trebuie să fie un număr valid între 1 și ${totalGarantie} lei.`)
+        await arataMesaj(`Suma reținută trebuie să fie un număr valid între 1 și ${totalGarantie} lei.`)
         return
       }
       sumaFinalaRetinuta = valNum
       if (!observatii || !observatii.trim()) {
-        alert('Completează obligatoriu piesele lipsă sau avariile în câmpul de observații.')
+        await arataMesaj('Completează obligatoriu piesele lipsă sau avariile în câmpul de observații.')
         return
       }
     } else {
@@ -395,21 +396,21 @@ export default function OperatorPredareReturPage({ utilizatorCurent }) {
       await incarcaRapoarteDauna()
       setTimeout(() => setMesajSucces(''), 4500)
     } catch (err) {
-      alert(`Eroare la confirmarea returului: ${err.message}`)
+      await arataMesaj(`Eroare la confirmarea returului: ${err.message}`)
     } finally {
       setSeProceseazaId(null)
     }
   }
 
   // Formatare date calendaristice
-  const formateazaData = (valoareData) => {
+  const formateazaData = async (valoareData) => {
     if (!valoareData) return '-'
     const d = new Date(valoareData)
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
 
   // Filtrare rezervări după căutare
-  const filtreazaDupaTermen = (lista) => {
+  const filtreazaDupaTermen = async (lista) => {
     const q = termenCautare.trim().toLowerCase()
     if (!q) return lista
     return lista.filter((r) => {

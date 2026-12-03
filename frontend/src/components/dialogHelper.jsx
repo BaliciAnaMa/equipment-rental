@@ -32,3 +32,13 @@ export function cereConfirmare({ title, message, confirmLabel = "Confirmă", can
     );
   });
 }
+
+export function arataMesaj(mesaj, titlu = "Notificare") {
+  return cereConfirmare({
+    titlu,
+    mesaj: String(mesaj ?? ""),
+    textConfirm: "Am înțeles",
+    ascundeAnulare: true,
+    varianta: "info"
+  });
+}

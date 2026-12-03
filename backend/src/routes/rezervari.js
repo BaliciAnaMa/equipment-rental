@@ -1,3 +1,4 @@
+const { calculeazaPretOptim } = require("../services/pricingEngine");
 // backend/src/routes/rezervari.js
 // Rute rezervări client: listare rezervări proprii, creare rezervare nouă și anulare
 const express = require('express');

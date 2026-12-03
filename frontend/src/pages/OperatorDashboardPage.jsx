@@ -1,4 +1,4 @@
-import { cereConfirmare } from "../components/dialogHelper";
+import { cereConfirmare, arataMesaj } from "../components/dialogHelper.jsx";
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { rezervariApi } from '../api/client'
@@ -75,7 +75,7 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
       }
       setTimeout(() => setMesajSucces(''), 4000)
     } catch (err) {
-      alert(`Eroare la actualizarea rezervării: ${err.message}`)
+      await arataMesaj(`Eroare la actualizarea rezervării: ${err.message}`)
     } finally {
       setSeProceseazaId(null)
     }
@@ -111,7 +111,7 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
   })
 
   // Formatare etichetă status și culori
-  const obtineBadgeStatus = (status) => {
+  const obtineBadgeStatus = async (status) => {
     switch (status) {
       case 'in_asteptare':
         return { label: 'În așteptare', bg: '#FEF3C7', color: '#D97706', border: '#FDE68A' }
@@ -129,14 +129,14 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
   }
 
   // Formatare date calendaristice
-  const formateazaData = (valoareData) => {
+  const formateazaData = async (valoareData) => {
     if (!valoareData) return '-'
     const d = new Date(valoareData)
     return d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
 
   // Calcul număr de zile între două date defensiv
-  const calculeazaZile = (dataStart, dataEnd) => {
+  const calculeazaZile = async (dataStart, dataEnd) => {
     if (!dataStart || !dataEnd) return null
     try {
       const d1 = new Date(dataStart)
@@ -151,7 +151,7 @@ export default function OperatorDashboardPage({ utilizatorCurent }) {
   }
 
   // Formatare tip tarif defensiv
-  const formateazaTarif = (tip) => {
+  const formateazaTarif = async (tip) => {
     if (tip === 'weekend') return 'Weekend'
     if (tip === '7_zile') return '7 Zile'
     return '1 Zi'

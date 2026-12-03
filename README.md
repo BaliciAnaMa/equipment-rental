@@ -20,7 +20,7 @@
 ## 2. Stack Tehnologic
 
 - **Frontend**: [React 18+](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) + [Vite](https://vitejs.dev/) + [Tailwind CSS](https://tailwindcss.com/) / Vanilla CSS Tokens
-- **Backend**: [NestJS](https://nestjs.com/) (Node.js framework modular) + [TypeScript](https://www.typescriptlang.org/)
+- **Backend**: [Node.js + Express](https://Node.js + Express.com/) (Node.js framework modular) + [TypeScript](https://www.typescriptlang.org/)
 - **Bază de date**: [MySQL 8.0+](https://www.mysql.com/) (ACID compliant, relațională)
 - **Containerizare & Orchetrare**: [Docker](https://www.docker.com/) & [Docker Compose](https://docs.docker.com/compose/)
 
@@ -50,7 +50,7 @@ MYSQL_HOST=mysql
 MYSQL_PORT=3306
 
 # ==========================================
-# Configurare Backend API (NestJS)
+# Configurare Backend API (Node.js + Express)
 # ==========================================
 PORT=4000
 NODE_ENV=development
